@@ -1,36 +1,22 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
 import '../../core/constants/app_typography.dart';
-import '../../core/router/app_routes.dart';
 import '../../core/state/app_state.dart';
 import '../../models/notification_model.dart';
+import '../../models/quota_model.dart';
+import '../../models/vehicle_model.dart';
 import '../../widgets/glass_card.dart';
 import '../../widgets/obp_card.dart';
 import '../../widgets/obp_status_badge.dart';
 
-class NotificationsScreen extends StatefulWidget {
+class NotificationsScreen extends StatelessWidget {
   const NotificationsScreen({super.key});
-
-  @override
-  State<NotificationsScreen> createState() => _NotificationsScreenState();
-}
-
-class _NotificationsScreenState extends State<NotificationsScreen> {
-  NotificationCategory _selectedCategory = NotificationCategory.all;
 
   @override
   Widget build(BuildContext context) {
     final appState = AppStateScope.of(context);
-    final quota = appState.quota;
-    final allNotifications = appState.notifications;
-
-    final filtered = _selectedCategory == NotificationCategory.all
-        ? allNotifications
-        : allNotifications
-            .where((n) => n.category == _selectedCategory)
-            .toList();
+    final user = appState.user;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -40,19 +26,21 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         actions: [
           TextButton.icon(
             icon: const Icon(Icons.done_all_rounded, size: 17.0),
-            label: const Text('Mark all read'),
+            label: const Text('Mark all as read'),
             style: TextButton.styleFrom(
               foregroundColor: AppColors.crimsonStart,
             ),
-            onPressed: () {
-              appState.markAllNotificationsRead();
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text(
-                    'All notifications marked as read in Firestore.',
+            onPressed: () async {
+              await appState.markAllNotificationsRead();
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'All notifications marked as read in Firestore.',
+                    ),
                   ),
-                ),
-              );
+                );
+              }
             },
           ),
         ],
@@ -60,77 +48,118 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       body: AmbientGlassBackground(
         child: SafeArea(
           bottom: false,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.only(
-              top: AppDimensions.sm,
-              bottom: AppDimensions.bottomScrollClearance,
+          // Real-time StreamBuilder on `notifications` where `userID == uid` (newest first)
+          child: StreamBuilder<List<NotificationModel>>(
+            stream: appState.notificationService.watchUserNotifications(
+              uid: user.userID,
+              driverID: user.driverID,
             ),
-            child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Driver Fleet Pulse Quick Glance Hero Bento Card
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppDimensions.screenMargin,
-                ),
-                child: _buildPulseHeroCard(quota),
-              ),
-              const SizedBox(height: AppDimensions.mdCompact),
+            builder: (context, notifSnapshot) {
+              final allNotifications =
+                  notifSnapshot.data ?? const <NotificationModel>[];
 
-              // Filter Category Chips (Edge-to-Edge horizontal scrolling)
-              _buildFilterChips(allNotifications),
-              const SizedBox(height: AppDimensions.md),
-
-              // Notifications List or Clean Empty State
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppDimensions.screenMargin,
+              return SingleChildScrollView(
+                padding: const EdgeInsets.only(
+                  top: AppDimensions.sm,
+                  bottom: AppDimensions.bottomScrollClearance,
                 ),
-                child: filtered.isNotEmpty
-                    ? ListView.separated(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        itemCount: filtered.length,
-                        separatorBuilder: (ctx, i) =>
-                            const SizedBox(height: AppDimensions.mdCompact),
-                        itemBuilder: (ctx, i) {
-                          final item = filtered[i];
-                          return _buildNotificationCard(item, appState);
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Live SKDS Quota Pulse Hero Card
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppDimensions.screenMargin,
+                      ),
+                      child: StreamBuilder<VehicleModel?>(
+                        stream: appState.vehicleService.watchAssignedVehicle(
+                          assignedVehicleID: user.assignedVehicleID,
+                          driverUid: user.userID,
+                          driverID: user.driverID,
+                        ),
+                        initialData:
+                            appState.assignedVehicle.vehicleID.isNotEmpty
+                                ? appState.assignedVehicle
+                                : null,
+                        builder: (context, vehSnap) {
+                          final vehicle =
+                              vehSnap.data ?? appState.assignedVehicle;
+                          return _buildPulseHeroCard(vehicle);
                         },
-                      )
-                    : _buildEmptyState(),
-              ),
-
-              const SizedBox(height: AppDimensions.lg),
-
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppDimensions.screenMargin,
-                ),
-                child: Center(
-                  child: Text(
-                    'End of Alerts Feed • Synchronized with Cloud Firestore',
-                    style: AppTypography.caption.copyWith(
-                      color: AppColors.textHint,
+                      ),
                     ),
-                    textAlign: TextAlign.center,
-                  ),
+                    const SizedBox(height: AppDimensions.md),
+
+                    // Notifications List or Clean Empty State
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppDimensions.screenMargin,
+                      ),
+                      child: notifSnapshot.connectionState ==
+                                  ConnectionState.waiting &&
+                              !notifSnapshot.hasData
+                          ? const ObpCard(
+                              child: Center(
+                                child: Padding(
+                                  padding: EdgeInsets.all(20.0),
+                                  child: CircularProgressIndicator(
+                                    color: AppColors.crimsonStart,
+                                  ),
+                                ),
+                              ),
+                            )
+                          : allNotifications.isNotEmpty
+                              ? ListView.separated(
+                                  shrinkWrap: true,
+                                  physics: const NeverScrollableScrollPhysics(),
+                                  itemCount: allNotifications.length,
+                                  separatorBuilder: (ctx, i) => const SizedBox(
+                                    height: AppDimensions.mdCompact,
+                                  ),
+                                  itemBuilder: (ctx, i) {
+                                    final item = allNotifications[i];
+                                    return _buildNotificationCard(
+                                      item,
+                                      appState,
+                                    );
+                                  },
+                                )
+                              : _buildEmptyState(),
+                    ),
+
+                    const SizedBox(height: AppDimensions.lg),
+
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppDimensions.screenMargin,
+                      ),
+                      child: Center(
+                        child: Text(
+                          'End of Alerts Feed • Synchronized with Cloud Firestore',
+                          style: AppTypography.caption.copyWith(
+                            color: AppColors.textHint,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(height: AppDimensions.xl),
-            ],
+              );
+            },
           ),
         ),
-      ),
       ),
     );
   }
 
-  Widget _buildPulseHeroCard(dynamic quota) {
-    final percentUsed = (quota.percentageUsed / 100.0).clamp(0.0, 1.0);
+  Widget _buildPulseHeroCard(VehicleModel vehicle) {
+    final percentUsed = vehicle.usagePercentage;
+    final remaining = vehicle.remainingQuota;
+    final resetDate = QuotaModel.formatNextResetDate();
 
     return ObpCard(
-      accentColor: AppColors.primaryContainer,
+      accentColor: AppColors.crimsonStart,
       padding: const EdgeInsets.all(AppDimensions.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -149,7 +178,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 ),
               ),
               const SizedBox(width: 8.0),
-              ObpStatusBadge.warning(label: 'NOTICE'),
+              percentUsed >= 0.75
+                  ? ObpStatusBadge.warning(label: 'HIGH USAGE')
+                  : ObpStatusBadge.verified(label: 'ACTIVE'),
             ],
           ),
           const SizedBox(height: AppDimensions.sm),
@@ -159,123 +190,19 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               height: 8.0,
               child: LinearProgressIndicator(
                 value: percentUsed,
-                backgroundColor: AppColors.surfaceContainerLowest,
+                backgroundColor: Colors.black.withValues(alpha: 0.35),
                 valueColor: const AlwaysStoppedAnimation<Color>(
-                  AppColors.primaryContainer,
+                  AppColors.crimsonStart,
                 ),
               ),
             ),
           ),
           const SizedBox(height: AppDimensions.sm),
           Text(
-            'Remaining quota: ${quota.currentBalance.toStringAsFixed(0)} L before reset on ${quota.resetDate}.',
+            'Remaining quota: ${remaining.toStringAsFixed(1)} L / ${vehicle.skdsQuotaLimit.toStringAsFixed(0)} L before reset on $resetDate.',
             style: AppTypography.bodySm.copyWith(fontSize: 12.0),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildFilterChips(List<NotificationModel> all) {
-    return SizedBox(
-      height: 40.0,
-      child: ScrollConfiguration(
-        behavior: ScrollConfiguration.of(context).copyWith(
-          dragDevices: {
-            PointerDeviceKind.touch,
-            PointerDeviceKind.mouse,
-            PointerDeviceKind.stylus,
-            PointerDeviceKind.trackpad,
-          },
-        ),
-        child: ListView(
-          scrollDirection: Axis.horizontal,
-          physics: const BouncingScrollPhysics(
-            parent: AlwaysScrollableScrollPhysics(),
-          ),
-          primary: false,
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppDimensions.screenMargin,
-          ),
-          clipBehavior: Clip.none,
-          children: NotificationCategory.values.map((cat) {
-            final isSelected = cat == _selectedCategory;
-            final count = cat == NotificationCategory.all
-                ? all.length
-                : all.where((n) => n.category == cat).length;
-
-            return Padding(
-              padding: const EdgeInsets.only(right: 8.0),
-              child: Builder(
-                builder: (chipContext) {
-                  return DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius:
-                          BorderRadius.circular(AppDimensions.radiusFull),
-                      gradient: isSelected
-                          ? AppColors.crimsonGradient
-                          : LinearGradient(
-                              colors: [
-                                Colors.white.withValues(alpha: 0.08),
-                                Colors.white.withValues(alpha: 0.04),
-                              ],
-                            ),
-                      border: Border.all(
-                        color: isSelected
-                            ? Colors.white.withValues(alpha: 0.32)
-                            : AppColors.surfaceBorder,
-                      ),
-                      boxShadow: isSelected
-                          ? [
-                              BoxShadow(
-                                color: AppColors.crimsonMid
-                                    .withValues(alpha: 0.35),
-                                blurRadius: 12.0,
-                                offset: const Offset(0, 3),
-                              ),
-                            ]
-                          : null,
-                    ),
-                    child: Material(
-                      color: Colors.transparent,
-                      borderRadius:
-                          BorderRadius.circular(AppDimensions.radiusFull),
-                      child: InkWell(
-                        borderRadius:
-                            BorderRadius.circular(AppDimensions.radiusFull),
-                        onTap: () {
-                          setState(() => _selectedCategory = cat);
-                          Scrollable.ensureVisible(
-                            chipContext,
-                            duration: const Duration(milliseconds: 250),
-                            alignment: 0.5,
-                            curve: Curves.easeInOut,
-                          );
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 14.0),
-                          child: Center(
-                            child: Text(
-                              '${cat.label} ($count)',
-                              style: AppTypography.labelSm.copyWith(
-                                color: isSelected
-                                    ? Colors.white
-                                    : AppColors.textSecondary,
-                                fontWeight: isSelected
-                                    ? FontWeight.w700
-                                    : FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            );
-          }).toList(),
-        ),
       ),
     );
   }
@@ -289,11 +216,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
     switch (item.priority) {
       case NotificationPriority.high:
-        icon = Icons.gpp_bad_rounded;
+        icon = Icons.warning_amber_rounded;
         iconColor = AppColors.statusError;
         iconBg = AppColors.statusErrorBg;
         iconBorder = AppColors.statusErrorBorder;
-        statusPill = ObpStatusBadge.anomaly(label: 'Anomaly Flagged');
+        statusPill = ObpStatusBadge.anomaly(label: 'Alert');
         break;
       case NotificationPriority.normal:
         if (item.category == NotificationCategory.maintenance) {
@@ -307,30 +234,28 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           iconColor = AppColors.statusSuccess;
           iconBg = AppColors.statusSuccessBg;
           iconBorder = AppColors.statusSuccessBorder;
-          statusPill = ObpStatusBadge.verified(label: 'Approved');
+          statusPill = ObpStatusBadge.verified(label: 'Logged');
         }
         break;
       case NotificationPriority.low:
         icon = Icons.info_outline_rounded;
-        iconColor = AppColors.secondaryContainer;
-        iconBg = AppColors.surfaceContainerLow;
+        iconColor = AppColors.crimsonStart;
+        iconBg = Colors.white.withValues(alpha: 0.08);
         iconBorder = AppColors.surfaceBorder;
-        statusPill = ObpStatusBadge.neutral(label: 'System');
+        statusPill = ObpStatusBadge.neutral(label: 'Info');
         break;
     }
 
     return ObpCard(
-      backgroundColor:
-          item.isRead ? AppColors.surfaceCard : AppColors.surfaceContainer,
       border: Border.all(
         color: item.isRead
             ? AppColors.surfaceBorder
-            : AppColors.primary.withValues(alpha: 0.45),
+            : AppColors.crimsonStart.withValues(alpha: 0.5),
         width: 1.0,
       ),
       onTap: () {
         if (!item.isRead) {
-          appState.markNotificationRead(item.id);
+          appState.markNotificationRead(item.notificationID);
         }
       },
       child: Row(
@@ -359,6 +284,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         item.title,
                         style: AppTypography.labelMd.copyWith(
                           color: AppColors.textPrimary,
+                          fontWeight:
+                              item.isRead ? FontWeight.w600 : FontWeight.w700,
                         ),
                       ),
                     ),
@@ -378,67 +305,34 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (!item.isRead) ...[
+                        if (!item.isRead)
                           Container(
                             width: 7.0,
                             height: 7.0,
                             margin: const EdgeInsets.only(right: 6.0),
                             decoration: const BoxDecoration(
-                              color: AppColors.primaryContainer,
+                              color: AppColors.crimsonStart,
                               shape: BoxShape.circle,
                             ),
                           ),
-                        ],
                         Text(
                           item.timeAgo,
                           style: AppTypography.caption.copyWith(
-                            color: AppColors.textHint,
+                            color: AppColors.textMuted,
                           ),
                         ),
                       ],
                     ),
-                    if (item.actionLabel != null)
-                      TextButton(
-                        style: TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10.0,
-                            vertical: 4.0,
-                          ),
-                          minimumSize: Size.zero,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          foregroundColor: AppColors.secondaryContainer,
-                        ),
-                        onPressed: () {
-                          if (!item.isRead) {
-                            appState.markNotificationRead(item.id);
-                          }
-                          if (item.actionLabel == 'Update Photo') {
-                            Navigator.of(context).pushNamed(AppRoutes.newClaim);
-                          } else {
-                            appState.setNavigationIndex(1);
-                            if (Navigator.of(context).canPop()) {
-                              Navigator.of(context).pop();
-                            }
-                          }
-                        },
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              item.actionLabel!,
-                              style: AppTypography.labelSm.copyWith(
-                                color: AppColors.secondaryContainer,
-                              ),
-                            ),
-                            const SizedBox(width: 4.0),
-                            const Icon(
-                              Icons.arrow_forward_rounded,
-                              size: 12.0,
-                              color: AppColors.secondaryContainer,
-                            ),
-                          ],
-                        ),
+                    Text(
+                      item.isRead ? 'Read' : 'Tap to mark read',
+                      style: AppTypography.caption.copyWith(
+                        color: item.isRead
+                            ? AppColors.textHint
+                            : AppColors.crimsonStart,
+                        fontWeight:
+                            item.isRead ? FontWeight.w500 : FontWeight.w700,
                       ),
+                    ),
                   ],
                 ),
               ],
@@ -452,22 +346,24 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   Widget _buildEmptyState() {
     return ObpCard(
       padding: const EdgeInsets.all(AppDimensions.xl),
-      child: Column(
-        children: [
-          const Icon(
-            Icons.notifications_off_outlined,
-            size: 44.0,
-            color: AppColors.textMuted,
-          ),
-          const SizedBox(height: AppDimensions.md),
-          const Text('No Notifications', style: AppTypography.headlineMd),
-          const SizedBox(height: 4.0),
-          Text(
-            'You are completely up to date with your fleet alerts.',
-            style: AppTypography.bodySm.copyWith(color: AppColors.textMuted),
-            textAlign: TextAlign.center,
-          ),
-        ],
+      child: Center(
+        child: Column(
+          children: [
+            const Icon(
+              Icons.notifications_off_outlined,
+              size: 44.0,
+              color: AppColors.textMuted,
+            ),
+            const SizedBox(height: AppDimensions.md),
+            const Text('No Notifications', style: AppTypography.headlineMd),
+            const SizedBox(height: 4.0),
+            Text(
+              'You have no notifications in Cloud Firestore yet.',
+              style: AppTypography.bodySm.copyWith(color: AppColors.textMuted),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
       ),
     );
   }

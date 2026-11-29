@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:io';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../../models/driver_model.dart';
 import '../../models/fuel_claim_model.dart';
@@ -18,54 +18,139 @@ class AppState extends ChangeNotifier {
   final FuelClaimService _claimService = FuelClaimService();
   final NotificationService _notificationService = NotificationService();
 
-  StreamSubscription? _vehicleSubscription;
-  StreamSubscription? _claimsSubscription;
-  StreamSubscription? _notificationsSubscription;
+  StreamSubscription<User?>? _authSubscription;
+  StreamSubscription<UserModel?>? _userDocSubscription;
+  StreamSubscription<VehicleModel?>? _vehicleSubscription;
+  StreamSubscription<List<FuelClaimModel>>? _claimsSubscription;
+  StreamSubscription<List<NotificationModel>>? _notificationsSubscription;
 
-  bool _isAuthenticated = true; // Enabled for seamless presentation/testing
+  bool _isAuthenticated = false;
+  bool _isInitializingAuth = true;
   int _currentNavigationIndex = 0;
 
-  UserModel _user = UserModel.dummyDriver;
-  DriverModel _driver = DriverModel.dummy;
-  VehicleModel _assignedVehicle = VehicleModel.dummy;
-  QuotaModel _quota = QuotaModel.dummy;
+  UserModel _user = UserModel.empty;
+  VehicleModel _assignedVehicle = VehicleModel.empty;
+  QuotaModel _quota = QuotaModel.empty();
+  DriverPreferences _preferences = const DriverPreferences();
 
-  List<FuelClaimModel> _claims = List.from(FuelClaimModel.dummyList);
-  List<NotificationModel> _notifications = List.from(NotificationModel.dummyList);
+  List<FuelClaimModel> _claims = const [];
+  List<NotificationModel> _notifications = const [];
 
   // Getters
+  AuthService get authService => _authService;
+  VehicleService get vehicleService => _vehicleService;
+  FuelClaimService get claimService => _claimService;
+  NotificationService get notificationService => _notificationService;
+
   bool get isAuthenticated => _isAuthenticated;
+  bool get isInitializingAuth => _isInitializingAuth;
   int get currentNavigationIndex => _currentNavigationIndex;
   UserModel get user => _user;
-  DriverModel get driver => _driver;
   VehicleModel get assignedVehicle => _assignedVehicle;
   QuotaModel get quota => _quota;
+  DriverPreferences get preferences => _preferences;
   List<FuelClaimModel> get claims => List.unmodifiable(_claims);
   List<NotificationModel> get notifications => List.unmodifiable(_notifications);
+
+  String get currentUid =>
+      _user.userID.isNotEmpty
+          ? _user.userID
+          : (FirebaseAuth.instance.currentUser?.uid ?? '');
 
   int get unreadNotificationCount =>
       _notifications.where((n) => !n.isRead).length;
 
   AppState() {
-    _initListeners();
+    _listenToAuthState();
   }
 
-  void _initListeners() {
-    _subscribeToVehicle(_user.assignedVehicleId ?? 'veh_jdt1111');
-    _subscribeToClaims(_user.uid);
-    _subscribeToNotifications(_user.uid);
+  void _listenToAuthState() {
+    _authSubscription?.cancel();
+    _authSubscription = _authService.firebaseAuthStateChanges.listen(
+      (firebaseUser) async {
+        if (firebaseUser == null) {
+          _clearSessionState();
+          _isInitializingAuth = false;
+          notifyListeners();
+          return;
+        }
+
+        final profile = await _authService.fetchUserDoc(
+          firebaseUser.uid,
+          email: firebaseUser.email,
+        );
+
+        if (profile == null || !profile.isDriver) {
+          await _authService.signOut();
+          _clearSessionState();
+          _isInitializingAuth = false;
+          notifyListeners();
+          return;
+        }
+
+        _user = profile;
+        _isAuthenticated = true;
+        _isInitializingAuth = false;
+        _subscribeToLiveFirestoreStreams(profile);
+        notifyListeners();
+      },
+      onError: (_) {
+        _isInitializingAuth = false;
+        notifyListeners();
+      },
+    );
   }
 
-  void _subscribeToVehicle(String vehicleId) {
+  void _subscribeToLiveFirestoreStreams(UserModel profile) {
+    // 1. Live Driver Profile stream (`users/{uid}`)
+    _userDocSubscription?.cancel();
+    _userDocSubscription =
+        _authService.watchUserProfile(profile.userID).listen((updatedUser) {
+      if (updatedUser != null) {
+        final prevVehicleId = _user.assignedVehicleID;
+        _user = updatedUser;
+        if (updatedUser.assignedVehicleID != prevVehicleId) {
+          _subscribeToVehicle(updatedUser);
+        }
+        notifyListeners();
+      }
+    });
+
+    // 2. Live Assigned Vehicle stream (`vehicles/{assignedVehicleID}`)
+    _subscribeToVehicle(profile);
+
+    // 3. Live Fuel Claims stream (`fuelClaims` where `driverID == uid`)
+    _claimsSubscription?.cancel();
+    _claimsSubscription = _claimService
+        .watchDriverClaims(uid: profile.userID, driverID: profile.driverID)
+        .listen((claimsList) {
+      _claims = claimsList;
+      notifyListeners();
+    });
+
+    // 4. Live Notifications stream (`notifications` where `userID == uid`)
+    _notificationsSubscription?.cancel();
+    _notificationsSubscription = _notificationService
+        .watchUserNotifications(uid: profile.userID, driverID: profile.driverID)
+        .listen((notifs) {
+      _notifications = notifs;
+      notifyListeners();
+    });
+  }
+
+  void _subscribeToVehicle(UserModel profile) {
     _vehicleSubscription?.cancel();
-    _vehicleSubscription = _vehicleService.getAssignedVehicleStream(vehicleId).listen((veh) {
-      _assignedVehicle = veh;
-      // Sync quota model with vehicle's monthly limit and usage
+    _vehicleSubscription = _vehicleService
+        .watchAssignedVehicle(
+          assignedVehicleID: profile.assignedVehicleID,
+          driverUid: profile.userID,
+          driverID: profile.driverID,
+        )
+        .listen((veh) {
+      _assignedVehicle = veh ?? VehicleModel.empty;
       _quota = QuotaModel(
-        currentBalance: veh.remainingQuota,
-        monthlyLimit: veh.monthlyQuotaLimit,
-        subsidizedRate: 2.15,
-        marketRate: 3.35,
+        currentBalance: _assignedVehicle.remainingQuota,
+        monthlyLimit: _assignedVehicle.skdsQuotaLimit,
         resetDaysRemaining: QuotaModel.calcDaysRemaining(),
         resetDate: QuotaModel.formatNextResetDate(),
       );
@@ -73,20 +158,18 @@ class AppState extends ChangeNotifier {
     });
   }
 
-  void _subscribeToClaims(String driverId) {
+  void _clearSessionState() {
+    _userDocSubscription?.cancel();
+    _vehicleSubscription?.cancel();
     _claimsSubscription?.cancel();
-    _claimsSubscription = _claimService.getDriverClaimsStream(driverId).listen((claimsList) {
-      _claims = claimsList;
-      notifyListeners();
-    });
-  }
-
-  void _subscribeToNotifications(String driverId) {
     _notificationsSubscription?.cancel();
-    _notificationsSubscription = _notificationService.getDriverNotificationsStream(driverId).listen((notifs) {
-      _notifications = notifs;
-      notifyListeners();
-    });
+    _isAuthenticated = false;
+    _currentNavigationIndex = 0;
+    _user = UserModel.empty;
+    _assignedVehicle = VehicleModel.empty;
+    _quota = QuotaModel.empty();
+    _claims = const [];
+    _notifications = const [];
   }
 
   void setNavigationIndex(int index) {
@@ -105,133 +188,95 @@ class AppState extends ChangeNotifier {
     _user = loggedUser;
     _isAuthenticated = true;
     _currentNavigationIndex = 0;
-
-    _driver = DriverModel(
-      id: loggedUser.driverId,
-      name: loggedUser.displayName,
-      role: 'Senior Lorry Driver',
-      lorryPlate: _assignedVehicle.plateNumber,
-      lorryModel: _assignedVehicle.model,
-      depot: _assignedVehicle.depot,
-      company: 'Ong Brothers Petroleum Sdn Bhd',
-      gdlLicenseNo: 'GDL-8821-E',
-      gdlExpiry: '14 May 2027',
-      hazmatCertNo: 'HAZ-DG-4401',
-      hazmatExpiry: '30 Nov 2026',
-      subsidyCardId: 'SKDS-OBP-9921',
-      onTimeRate: 99.2,
-      totalDieselPumped: 148200,
-      safetyRating: 4.9,
-    );
-
-    _initListeners();
+    _subscribeToLiveFirestoreStreams(loggedUser);
     notifyListeners();
   }
 
   Future<void> logout() async {
     await _authService.signOut();
-    _isAuthenticated = false;
-    _currentNavigationIndex = 0;
-    _vehicleSubscription?.cancel();
-    _claimsSubscription?.cancel();
-    _notificationsSubscription?.cancel();
+    _clearSessionState();
     notifyListeners();
-  }
-
-  Future<int> getLastApprovedOdometer({String? vehicleId}) async {
-    return await _claimService.getLastApprovedOdometer(
-      vehicleId: vehicleId ?? _assignedVehicle.id,
-      fallbackOdometer: _assignedVehicle.currentOdometer,
-    );
   }
 
   Future<bool> checkIsDuplicateImageHash(String imageHash) async {
-    return await _claimService.checkIsDuplicateImageHash(imageHash);
+    return _claimService.checkIsDuplicateImageHash(imageHash);
   }
 
-  Future<void> submitNewClaim({
+  Future<FuelClaimModel> submitNewClaim({
     required String stationName,
-    required double liters,
-    required int odometerKm,
-    File? odometerFile,
-    File? receiptFile,
-    double? gpsLatitude,
-    double? gpsLongitude,
-    String? gpsAddress,
-    int? previousOdometer,
-    int? distanceTravelled,
-    double? kmPerLitre,
-    double? ocrConfidence,
-    String captureSource = 'live_camera',
-    String? imageHash,
-    bool isAnomaly = false,
-    String? anomalyReason,
+    required String geofenceStatus,
+    required String gpsLocation,
+    required double latitude,
+    required double longitude,
+    required double dieselLitres,
+    required int ocrMileage,
+    required int previousOdometer,
+    required int distanceTravelled,
+    required double kmPerLitre,
+    required double ocrConfidencePercent,
+    required String receiptPhotoBase64,
+    required String imageHash,
+    required String captureSource,
+    required bool isAnomaly,
+    required String anomalyReason,
   }) async {
-    await _claimService.submitClaim(
-      driverId: _user.uid,
+    final claim = await _claimService.submitClaim(
+      driverID: currentUid,
       driverName: _user.displayName,
-      vehicleId: _assignedVehicle.id,
-      vehiclePlate: _assignedVehicle.plateNumber,
+      vehicleID: _assignedVehicle.vehicleID,
+      plateNumber: _assignedVehicle.plateNumber,
+      managerID: _assignedVehicle.managerID,
+      gpsLocation: gpsLocation,
+      latitude: latitude,
+      longitude: longitude,
       stationName: stationName,
-      liters: liters,
-      ratePerLiter: _quota.subsidizedRate,
-      odometerKm: odometerKm,
-      odometerFile: odometerFile,
-      receiptFile: receiptFile,
-      gpsLatitude: gpsLatitude,
-      gpsLongitude: gpsLongitude,
-      gpsAddress: gpsAddress,
+      geofenceStatus: geofenceStatus,
+      ocrMileage: ocrMileage,
       previousOdometer: previousOdometer,
       distanceTravelled: distanceTravelled,
+      dieselLitres: dieselLitres,
       kmPerLitre: kmPerLitre,
-      ocrConfidence: ocrConfidence,
-      captureSource: captureSource,
+      ocrConfidencePercent: ocrConfidencePercent,
+      receiptPhotoBase64: receiptPhotoBase64,
       imageHash: imageHash,
+      captureSource: captureSource,
       isAnomaly: isAnomaly,
       anomalyReason: anomalyReason,
     );
-
-    // Optimistic local update
-    final newBalance = (_quota.currentBalance - liters).clamp(0.0, _quota.monthlyLimit);
-    _quota = QuotaModel(
-      currentBalance: newBalance,
-      monthlyLimit: _quota.monthlyLimit,
-      subsidizedRate: _quota.subsidizedRate,
-      marketRate: _quota.marketRate,
-      resetDaysRemaining: _quota.resetDaysRemaining,
-      resetDate: _quota.resetDate,
-    );
-
     notifyListeners();
+    return claim;
   }
 
-  Future<void> markNotificationRead(String id) async {
-    await _notificationService.markAsRead(id);
-    notifyListeners();
+  Future<void> markNotificationRead(String notificationId) async {
+    await _notificationService.markAsRead(notificationId);
   }
 
   Future<void> markAllNotificationsRead() async {
-    await _notificationService.markAllAsRead(_user.uid);
-    notifyListeners();
+    await _notificationService.markAllAsRead(
+      uid: currentUid,
+      driverID: _user.driverID,
+    );
   }
 
   void toggleBiometrics(bool val) {
-    _driver = _driver.copyWith(biometricEnabled: val);
+    _preferences = _preferences.copyWith(biometricEnabled: val);
     notifyListeners();
   }
 
   void toggleAutoFlash(bool val) {
-    _driver = _driver.copyWith(autoFlashEnabled: val);
+    _preferences = _preferences.copyWith(autoFlashEnabled: val);
     notifyListeners();
   }
 
   void setLanguage(String lang) {
-    _driver = _driver.copyWith(language: lang);
+    _preferences = _preferences.copyWith(language: lang);
     notifyListeners();
   }
 
   @override
   void dispose() {
+    _authSubscription?.cancel();
+    _userDocSubscription?.cancel();
     _vehicleSubscription?.cancel();
     _claimsSubscription?.cancel();
     _notificationsSubscription?.cancel();

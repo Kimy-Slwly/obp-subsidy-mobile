@@ -4,10 +4,16 @@ import '../../core/constants/app_dimensions.dart';
 import '../../core/constants/app_typography.dart';
 import '../../core/router/app_routes.dart';
 import '../../core/state/app_state.dart';
+import '../../models/fuel_claim_model.dart';
+import '../../models/quota_model.dart';
+import '../../models/user_model.dart';
+import '../../models/vehicle_model.dart';
 import '../../services/location_service.dart';
+import '../../services/vehicle_service.dart';
 import '../../widgets/glass_card.dart';
 import '../../widgets/obp_pulse_dot.dart';
 import '../../widgets/obp_status_badge.dart';
+import '../../widgets/receipt_photo_image.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -54,12 +60,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final appState = AppStateScope.of(context);
-    final user = appState.user;
-    final vehicle = appState.assignedVehicle;
-    final quota = appState.quota;
-    final latestClaim = appState.claims.isNotEmpty ? appState.claims.first : null;
-    final latestNotification =
-        appState.notifications.isNotEmpty ? appState.notifications.first : null;
+    final uid = appState.currentUid;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -69,51 +70,73 @@ class _HomeScreenState extends State<HomeScreen> {
           color: AppColors.crimsonStart,
           backgroundColor: AppColors.surfaceCard,
           onRefresh: () async {
-            await Future.wait([
-              _loadNearestPump(),
-              Future.delayed(const Duration(milliseconds: 500)),
-            ]);
+            await _loadNearestPump();
           },
-          child: SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(
-              AppDimensions.screenMargin,
-              AppDimensions.md,
-              AppDimensions.screenMargin,
-              AppDimensions.bottomScrollClearance,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Top Header: Greeting, Shift Status & Bell
-                _buildHeader(context, appState, user, vehicle),
-                const SizedBox(height: AppDimensions.md),
+          // 1. Live Driver Profile StreamBuilder (`users/{uid}`)
+          child: StreamBuilder<UserModel?>(
+            stream: appState.authService.watchUserProfile(uid),
+            initialData: appState.user,
+            builder: (context, userSnapshot) {
+              final user = userSnapshot.data ?? appState.user;
 
-                // Hero Liquid Glass Card: SKDS 2.0 Diesel Allowance
-                _buildQuotaCard(vehicle, quota),
-                const SizedBox(height: AppDimensions.mdCompact),
-
-                // Assigned Delivery Lorry Liquid Glass Card
-                _buildAssignedVehicleCard(vehicle),
-                const SizedBox(height: AppDimensions.mdCompact),
-
-                // Vibrant Crimson Red Hero CTA Card: Submit Fuel Claim
-                _buildQuickClaimBanner(context),
-                const SizedBox(height: AppDimensions.mdCompact),
-
-                // 2-Column Liquid Glass Grid: Live Nearest Pump & Last Odometer
-                _buildFieldDiagnostics(context, vehicle),
-                const SizedBox(height: AppDimensions.lg),
-
-                // Recent Claims & Alerts Liquid Glass Preview
-                _buildRecentActivity(
-                  context,
-                  latestClaim,
-                  latestNotification,
-                  appState,
+              // 2. Live Assigned Vehicle StreamBuilder (`vehicles/{assignedVehicleID}`)
+              return StreamBuilder<VehicleModel?>(
+                stream: appState.vehicleService.watchAssignedVehicle(
+                  assignedVehicleID: user.assignedVehicleID,
+                  driverUid: user.userID,
+                  driverID: user.driverID,
                 ),
-              ],
-            ),
+                initialData: appState.assignedVehicle.vehicleID.isNotEmpty
+                    ? appState.assignedVehicle
+                    : null,
+                builder: (context, vehicleSnapshot) {
+                  final vehicle =
+                      vehicleSnapshot.data ?? VehicleModel.empty;
+
+                  return SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(
+                      AppDimensions.screenMargin,
+                      AppDimensions.md,
+                      AppDimensions.screenMargin,
+                      AppDimensions.bottomScrollClearance,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Top Header with live unread notification StreamBuilder
+                        _buildHeader(context, appState, user, vehicle),
+                        const SizedBox(height: AppDimensions.md),
+
+                        // Hero Liquid Glass Card: Vehicle & Fleet-wide SKDS Pool Summary StreamBuilder
+                        _buildQuotaCard(appState, vehicle),
+                        const SizedBox(height: AppDimensions.mdCompact),
+
+                        // Assigned Lorry Specification Liquid Glass Card
+                        _buildAssignedVehicleCard(
+                          vehicle,
+                          isLoading: vehicleSnapshot.connectionState ==
+                                  ConnectionState.waiting &&
+                              vehicle.vehicleID.isEmpty,
+                        ),
+                        const SizedBox(height: AppDimensions.mdCompact),
+
+                        // Vibrant Crimson Red Hero CTA Card: Submit Fuel Claim
+                        _buildQuickClaimBanner(context),
+                        const SizedBox(height: AppDimensions.mdCompact),
+
+                        // 2-Column Liquid Glass Grid: Live Nearest Pump & Last Odometer
+                        _buildFieldDiagnostics(context, vehicle),
+                        const SizedBox(height: AppDimensions.lg),
+
+                        // Recent Claims StreamBuilder (`fuelClaims` where `driverID == uid`, ordered by `dateSubmitted` desc, limit 3)
+                        _buildRecentClaimsSection(context, appState, user),
+                      ],
+                    ),
+                  );
+                },
+              );
+            },
           ),
         ),
       ),
@@ -123,9 +146,16 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildHeader(
     BuildContext context,
     AppState appState,
-    dynamic user,
-    dynamic vehicle,
+    UserModel user,
+    VehicleModel vehicle,
   ) {
+    final firstName = user.displayName.trim().isNotEmpty
+        ? user.displayName.trim().split(' ').first
+        : 'Driver';
+    final statusLine = vehicle.plateNumber.isNotEmpty
+        ? 'Shift Active • ${vehicle.plateNumber}'
+        : 'Shift Active • Ong Brothers Petroleum';
+
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
@@ -139,7 +169,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   const SizedBox(width: 6.0),
                   Flexible(
                     child: Text(
-                      'Shift Active • ${vehicle.depot}',
+                      statusLine,
                       style: AppTypography.labelSm.copyWith(
                         color: AppColors.statusSuccess,
                         fontWeight: FontWeight.w700,
@@ -152,14 +182,14 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const SizedBox(height: 4.0),
               Text(
-                'Hello, ${user.displayName.split(' ').first}',
+                'Hello, $firstName',
                 style: AppTypography.headlineLg,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
               const SizedBox(height: 2.0),
               Text(
-                'Driver ID: ${user.driverId} • Ong Brothers Petroleum',
+                'Driver ID: ${user.driverID.isNotEmpty ? user.driverID : user.userID}',
                 style: AppTypography.caption.copyWith(
                   color: AppColors.textSecondary,
                 ),
@@ -173,57 +203,68 @@ class _HomeScreenState extends State<HomeScreen> {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                IconButton(
-                  icon: const Icon(
-                    Icons.notifications_outlined,
-                    color: Colors.white,
-                  ),
-                  style: IconButton.styleFrom(
-                    backgroundColor: Colors.white.withValues(alpha: 0.08),
-                    shape: RoundedRectangleBorder(
-                      borderRadius:
-                          BorderRadius.circular(AppDimensions.radiusMd),
-                      side: BorderSide(
-                        color: Colors.white.withValues(alpha: 0.18),
+            // Live Unread Notification Count StreamBuilder (`notifications` where `userID == uid` and `isRead == false`)
+            StreamBuilder<int>(
+              stream: appState.notificationService.watchUnreadCount(
+                uid: user.userID,
+                driverID: user.driverID,
+              ),
+              initialData: appState.unreadNotificationCount,
+              builder: (context, unreadSnap) {
+                final unreadCount = unreadSnap.data ?? 0;
+                return Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    IconButton(
+                      icon: const Icon(
+                        Icons.notifications_outlined,
+                        color: Colors.white,
                       ),
-                    ),
-                  ),
-                  onPressed: () =>
-                      Navigator.of(context).pushNamed(AppRoutes.notifications),
-                ),
-                if (appState.unreadNotificationCount > 0)
-                  Positioned(
-                    top: 4,
-                    right: 4,
-                    child: Container(
-                      padding: const EdgeInsets.all(4.0),
-                      decoration: BoxDecoration(
-                        gradient: AppColors.crimsonGradient,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: AppColors.background,
-                          width: 1.5,
+                      style: IconButton.styleFrom(
+                        backgroundColor: Colors.white.withValues(alpha: 0.08),
+                        shape: RoundedRectangleBorder(
+                          borderRadius:
+                              BorderRadius.circular(AppDimensions.radiusMd),
+                          side: BorderSide(
+                            color: Colors.white.withValues(alpha: 0.18),
+                          ),
                         ),
                       ),
-                      constraints: const BoxConstraints(
-                        minWidth: 18.0,
-                        minHeight: 18.0,
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        '${appState.unreadNotificationCount}',
-                        style: AppTypography.caption.copyWith(
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
+                      onPressed: () => Navigator.of(context)
+                          .pushNamed(AppRoutes.notifications),
+                    ),
+                    if (unreadCount > 0)
+                      Positioned(
+                        top: 4,
+                        right: 4,
+                        child: Container(
+                          padding: const EdgeInsets.all(4.0),
+                          decoration: BoxDecoration(
+                            gradient: AppColors.crimsonGradient,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: AppColors.background,
+                              width: 1.5,
+                            ),
+                          ),
+                          constraints: const BoxConstraints(
+                            minWidth: 18.0,
+                            minHeight: 18.0,
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            '$unreadCount',
+                            style: AppTypography.caption.copyWith(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-              ],
+                  ],
+                );
+              },
             ),
             const SizedBox(width: 8.0),
             GestureDetector(
@@ -247,7 +288,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 alignment: Alignment.center,
                 child: Text(
-                  'AR',
+                  user.initials,
                   style: AppTypography.labelMd.copyWith(
                     color: Colors.white,
                     fontWeight: FontWeight.w700,
@@ -261,7 +302,12 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildAssignedVehicleCard(dynamic vehicle) {
+  Widget _buildAssignedVehicleCard(
+    VehicleModel vehicle, {
+    bool isLoading = false,
+  }) {
+    final hasVehicle = vehicle.vehicleID.isNotEmpty || vehicle.plateNumber.isNotEmpty;
+
     return GlassCard(
       padding: const EdgeInsets.all(AppDimensions.md),
       child: Column(
@@ -294,9 +340,14 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               const SizedBox(width: 8.0),
-              ObpStatusBadge.verified(
-                label: vehicle.status.toString().toUpperCase(),
-              ),
+              if (hasVehicle)
+                ObpStatusBadge.verified(
+                  label: vehicle.status.toUpperCase(),
+                )
+              else
+                ObpStatusBadge.warning(
+                  label: isLoading ? 'SYNCING' : 'UNASSIGNED',
+                ),
             ],
           ),
           const SizedBox(height: AppDimensions.mdCompact),
@@ -318,7 +369,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        vehicle.plateNumber,
+                        hasVehicle ? vehicle.plateNumber : 'No Lorry Assigned',
                         style: AppTypography.headlineMd.copyWith(
                           color: Colors.white,
                           fontWeight: FontWeight.w700,
@@ -328,7 +379,9 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                       const SizedBox(height: 2.0),
                       Text(
-                        vehicle.model,
+                        hasVehicle
+                            ? vehicle.model
+                            : 'Check assignedVehicleID in Firestore',
                         style: AppTypography.bodySm.copyWith(
                           color: AppColors.textSecondary,
                         ),
@@ -343,14 +396,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text(
-                      'Odometer Meter',
+                      'Last Odometer',
                       style: AppTypography.caption.copyWith(
                         color: AppColors.textMuted,
                       ),
                     ),
                     const SizedBox(height: 2.0),
                     Text(
-                      '${vehicle.currentOdometer} KM',
+                      '${vehicle.lastOdometer} KM',
                       style: AppTypography.monoNumeric.copyWith(
                         color: Colors.white,
                         fontSize: 14.0,
@@ -366,11 +419,11 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildQuotaCard(dynamic vehicle, dynamic quota) {
+  Widget _buildQuotaCard(AppState appState, VehicleModel vehicle) {
     final remaining = vehicle.remainingQuota;
-    final limit = vehicle.monthlyQuotaLimit;
+    final limit = vehicle.skdsQuotaLimit;
     final used = vehicle.currentQuotaUsage;
-    final percentRemaining = (remaining / limit).clamp(0.0, 1.0);
+    final percentRemaining = vehicle.remainingPercentage;
 
     return GlassCard(
       accentColor: AppColors.crimsonStart,
@@ -405,25 +458,36 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               const SizedBox(width: 8.0),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8.0,
-                  vertical: 3.5,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(AppDimensions.radiusFull),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.16),
-                  ),
-                ),
-                child: Text(
-                  'Pool 5,400 L / 4 Lorries',
-                  style: AppTypography.caption.copyWith(
-                    color: AppColors.textSecondary,
-                    fontSize: 10.0,
-                  ),
-                ),
+              // Live Fleet-wide SKDS Pool Summary StreamBuilder (sums `currentQuotaUsage` across all `vehicles` against 5,400 L pool)
+              StreamBuilder<FleetPoolSummary>(
+                stream: appState.vehicleService.watchFleetPoolSummary(),
+                builder: (context, poolSnap) {
+                  final pool = poolSnap.data;
+                  final poolText = pool != null
+                      ? 'Pool ${pool.totalUsedLitres.toStringAsFixed(0)} / ${pool.totalPoolLitres.toStringAsFixed(0)} L'
+                      : 'Pool 5,400 L';
+                  return Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8.0,
+                      vertical: 3.5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.08),
+                      borderRadius:
+                          BorderRadius.circular(AppDimensions.radiusFull),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.16),
+                      ),
+                    ),
+                    child: Text(
+                      poolText,
+                      style: AppTypography.caption.copyWith(
+                        color: AppColors.textSecondary,
+                        fontSize: 10.0,
+                      ),
+                    ),
+                  );
+                },
               ),
             ],
           ),
@@ -454,13 +518,13 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(width: 8.0),
               ObpStatusBadge(
                 label: '${(percentRemaining * 100).toStringAsFixed(0)}% Left',
-                backgroundColor: percentRemaining < 0.25
+                backgroundColor: percentRemaining < 0.25 && limit > 0
                     ? AppColors.statusWarningBg
                     : AppColors.statusSuccessBg,
-                textColor: percentRemaining < 0.25
+                textColor: percentRemaining < 0.25 && limit > 0
                     ? AppColors.statusWarning
                     : AppColors.statusSuccess,
-                borderColor: percentRemaining < 0.25
+                borderColor: percentRemaining < 0.25 && limit > 0
                     ? AppColors.statusWarningBorder
                     : AppColors.statusSuccessBorder,
               ),
@@ -536,7 +600,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     const SizedBox(width: 4.0),
                     Text(
-                      'RM ${quota.subsidizedRate.toStringAsFixed(2)}/L',
+                      'RM ${QuotaModel.defaultSubsidizedRate.toStringAsFixed(2)}/L',
                       style: AppTypography.labelSm.copyWith(
                         color: AppColors.statusSuccess,
                         fontWeight: FontWeight.w700,
@@ -610,7 +674,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                       const SizedBox(height: 2.0),
                       Text(
-                        'OCR Odometer • GPS Geofence • Shell Receipt',
+                        'OCR Odometer • GPS Geofence • Watermark Proof',
                         style: AppTypography.bodySm.copyWith(
                           color: Colors.white.withValues(alpha: 0.90),
                           fontSize: 12.0,
@@ -635,13 +699,13 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildFieldDiagnostics(BuildContext context, dynamic vehicle) {
+  Widget _buildFieldDiagnostics(BuildContext context, VehicleModel vehicle) {
     final bool isPumpFound =
         _nearestStation != null && _nearestStation!.isFound;
 
     return Row(
       children: [
-        // Liquid Glass Tile 1: Live Nearest Shell Station
+        // Liquid Glass Tile 1: Live Nearest Shell Station (5 km Overpass query)
         Expanded(
           child: GlassCard(
             onTap: _loadNearestPump,
@@ -719,7 +783,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         const SizedBox(width: AppDimensions.gutter),
 
-        // Liquid Glass Tile 2: Verified Last Odometer
+        // Liquid Glass Tile 2: Live Vehicle Last Odometer
         Expanded(
           child: GlassCard(
             padding: const EdgeInsets.all(AppDimensions.md),
@@ -757,14 +821,14 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 const SizedBox(height: 2.0),
                 Text(
-                  '${vehicle.currentOdometer} KM',
+                  '${vehicle.lastOdometer} KM',
                   style: AppTypography.labelMd,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 4.0),
                 Text(
-                  'Sequential Baseline',
+                  'Firestore Baseline',
                   style: AppTypography.caption.copyWith(
                     color: AppColors.textSecondary,
                   ),
@@ -779,11 +843,10 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildRecentActivity(
+  Widget _buildRecentClaimsSection(
     BuildContext context,
-    dynamic latestClaim,
-    dynamic latestNotification,
     AppState appState,
+    UserModel user,
   ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -793,7 +856,7 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             const Expanded(
               child: Text(
-                'Recent Claims & Alerts',
+                'Recent Fuel Claims',
                 style: AppTypography.headlineMd,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -828,130 +891,203 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
         const SizedBox(height: AppDimensions.sm),
-        if (latestClaim != null)
-          GlassCard(
-            onTap: () => appState.setNavigationIndex(1),
-            child: Row(
-              children: [
-                Container(
-                  width: 44.0,
-                  height: 44.0,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.16),
+
+        // Real-time StreamBuilder on `fuelClaims` where `driverID == uid`, ordered by `dateSubmitted` desc, limit 3
+        StreamBuilder<List<FuelClaimModel>>(
+          stream: appState.claimService.watchDriverClaims(
+            uid: user.userID,
+            driverID: user.driverID,
+            limit: 3,
+          ),
+          builder: (context, claimsSnap) {
+            if (claimsSnap.connectionState == ConnectionState.waiting &&
+                !claimsSnap.hasData) {
+              return const GlassCard(
+                child: Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(12.0),
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.0,
+                      color: AppColors.crimsonStart,
                     ),
                   ),
-                  child: const Icon(
-                    Icons.receipt_long_rounded,
-                    color: AppColors.crimsonStart,
-                    size: 20.0,
+                ),
+              );
+            }
+
+            final recentClaims = claimsSnap.data ?? const <FuelClaimModel>[];
+            if (recentClaims.isEmpty) {
+              return GlassCard(
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8.0),
+                    child: Text(
+                      'No fuel claims submitted yet.',
+                      style: AppTypography.bodySm.copyWith(
+                        color: AppColors.textMuted,
+                      ),
+                    ),
                   ),
                 ),
-                const SizedBox(width: AppDimensions.mdCompact),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        latestClaim.stationName,
-                        style: AppTypography.labelMd,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 2.0),
-                      Text(
-                        '${latestClaim.liters.toStringAsFixed(1)} L • RM ${latestClaim.totalAmount.toStringAsFixed(2)} • ${latestClaim.odometerKm} KM',
-                        style: AppTypography.bodySm.copyWith(
-                          color: AppColors.textSecondary,
+              );
+            }
+
+            return Column(
+              children: recentClaims.map((claim) {
+                return Padding(
+                  padding: const EdgeInsets.only(
+                    bottom: AppDimensions.sm,
+                  ),
+                  child: GlassCard(
+                    onTap: () => _showRecentClaimDialog(context, claim),
+                    child: Row(
+                      children: [
+                        if (claim.receiptPhoto.isNotEmpty)
+                          ReceiptPhotoImage(
+                            receiptPhoto: claim.receiptPhoto,
+                            width: 46.0,
+                            height: 46.0,
+                            borderRadius:
+                                BorderRadius.circular(AppDimensions.radiusMd),
+                          )
+                        else
+                          Container(
+                            width: 46.0,
+                            height: 46.0,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.08),
+                              borderRadius: BorderRadius.circular(
+                                AppDimensions.radiusMd,
+                              ),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.16),
+                              ),
+                            ),
+                            child: const Icon(
+                              Icons.receipt_long_rounded,
+                              color: AppColors.crimsonStart,
+                              size: 20.0,
+                            ),
+                          ),
+                        const SizedBox(width: AppDimensions.mdCompact),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                claim.stationName.isNotEmpty
+                                    ? claim.stationName
+                                    : 'Shell Station',
+                                style: AppTypography.labelMd,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              const SizedBox(height: 2.0),
+                              Text(
+                                '${claim.dieselLitres.toStringAsFixed(1)} L • ${claim.ocrMileage} KM • ${claim.formattedDate}',
+                                style: AppTypography.bodySm.copyWith(
+                                  color: AppColors.textSecondary,
+                                  fontSize: 12.0,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
+                        const SizedBox(width: AppDimensions.sm),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            ObpStatusBadge.fromClaimStatus(claim.status),
+                            if (claim.isAnomaly) ...[
+                              const SizedBox(height: 4.0),
+                              ObpStatusBadge.anomaly(label: 'Anomaly'),
+                            ],
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: AppDimensions.sm),
-                if (latestClaim.isAnomaly == true)
-                  ObpStatusBadge.anomaly(label: 'Anomaly Flagged')
-                else
-                  ObpStatusBadge.fromClaimStatus(latestClaim.status),
-              ],
-            ),
-          )
-        else
-          GlassCard(
-            child: Center(
+                );
+              }).toList(),
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  void _showRecentClaimDialog(BuildContext context, FuelClaimModel claim) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surfaceCard,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppDimensions.radiusLg),
+          side: const BorderSide(color: AppColors.surfaceBorder),
+        ),
+        title: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Expanded(
               child: Text(
-                'No claims submitted yet today',
-                style: AppTypography.bodySm.copyWith(color: AppColors.textMuted),
+                claim.claimID,
+                style: AppTypography.headlineMd,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
             ),
-          ),
-        if (latestNotification != null) ...[
-          const SizedBox(height: AppDimensions.sm),
-          GlassCard(
-            onTap: () => appState.setNavigationIndex(2),
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppDimensions.md,
-              vertical: AppDimensions.mdCompact,
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 38.0,
-                  height: 38.0,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.16),
-                    ),
-                  ),
-                  child: const Icon(
-                    Icons.notifications_active_outlined,
-                    color: AppColors.crimsonStart,
-                    size: 18.0,
-                  ),
+            const SizedBox(width: 8.0),
+            ObpStatusBadge.fromClaimStatus(claim.status),
+          ],
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (claim.receiptPhoto.isNotEmpty) ...[
+                ReceiptPhotoImage(
+                  receiptPhoto: claim.receiptPhoto,
+                  height: 180.0,
+                  width: double.infinity,
                 ),
-                const SizedBox(width: AppDimensions.mdCompact),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        latestNotification.title,
-                        style: AppTypography.labelSm.copyWith(
-                          color: Colors.white,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 2.0),
-                      Text(
-                        latestNotification.message,
-                        style: AppTypography.caption.copyWith(
-                          color: AppColors.textSecondary,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: AppDimensions.sm),
+                const SizedBox(height: 12.0),
+              ],
+              Text('Station: ${claim.stationName}', style: AppTypography.bodyMd),
+              const SizedBox(height: 4.0),
+              Text('Date: ${claim.formattedDate}', style: AppTypography.bodySm),
+              const SizedBox(height: 4.0),
+              Text(
+                'Odometer: ${claim.previousOdometer} -> ${claim.ocrMileage} KM (+${claim.distanceTravelled} KM)',
+                style: AppTypography.monoNumeric,
+              ),
+              const SizedBox(height: 4.0),
+              Text(
+                'Diesel: ${claim.dieselLitres.toStringAsFixed(1)} L (${claim.kmPerLitre.toStringAsFixed(2)} KM/L)',
+                style: AppTypography.monoNumeric,
+              ),
+              if (claim.rejectionReason != null &&
+                  claim.rejectionReason!.trim().isNotEmpty) ...[
+                const SizedBox(height: 8.0),
                 Text(
-                  latestNotification.timeAgo,
-                  style: AppTypography.caption.copyWith(
-                    color: AppColors.textMuted,
+                  'Rejection Reason: ${claim.rejectionReason}',
+                  style: AppTypography.bodySm.copyWith(
+                    color: AppColors.statusError,
                   ),
                 ),
               ],
-            ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Close'),
           ),
         ],
-      ],
+      ),
     );
   }
 }

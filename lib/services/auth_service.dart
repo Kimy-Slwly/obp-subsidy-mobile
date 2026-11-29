@@ -13,131 +13,180 @@ class UnauthorizedRoleException implements Exception {
 }
 
 class AuthService {
-  final FirebaseAuth? _auth = FirebaseService.isInitialized ? FirebaseAuth.instance : null;
-  final FirebaseFirestore? _firestore = FirebaseService.isInitialized ? FirebaseFirestore.instance : null;
+  FirebaseAuth get _auth => FirebaseAuth.instance;
+  FirebaseFirestore get _firestore => FirebaseFirestore.instance;
 
   UserModel? _currentUser;
   UserModel? get currentUser => _currentUser;
 
-  Stream<UserModel?> authStateChanges() {
-    if (!FirebaseService.isInitialized || _auth == null) {
+  /// Raw Firebase Auth user stream for session persistence
+  Stream<User?> get firebaseAuthStateChanges {
+    if (!FirebaseService.isInitialized) {
+      return const Stream<User?>.empty();
+    }
+    return _auth.authStateChanges();
+  }
+
+  /// Real-time Firestore `users/{uid}` document stream
+  Stream<UserModel?> watchUserProfile(String uid) {
+    if (!FirebaseService.isInitialized || uid.isEmpty) {
       return Stream.value(_currentUser);
     }
-    return _auth!.authStateChanges().asyncMap((user) async {
-      if (user == null) {
-        _currentUser = null;
-        return null;
+
+    return _firestore
+        .collection('users')
+        .doc(uid)
+        .snapshots()
+        .asyncMap((snapshot) async {
+      if (snapshot.exists && snapshot.data() != null) {
+        final model = UserModel.fromMap(snapshot.id, snapshot.data()!);
+        _currentUser = model;
+        return model;
       }
-      return _fetchUserDoc(user.uid, user.email ?? '');
+      // Fallback lookup by userID field
+      final query = await _firestore
+          .collection('users')
+          .where('userID', isEqualTo: uid)
+          .limit(1)
+          .get();
+      if (query.docs.isNotEmpty) {
+        final doc = query.docs.first;
+        final model = UserModel.fromMap(doc.id, doc.data());
+        _currentUser = model;
+        return model;
+      }
+      return _currentUser;
     });
   }
 
+  /// Authenticates via `FirebaseAuth.instance.signInWithEmailAndPassword`
+  /// and strictly enforces `users/{uid}.role == "lorry_driver"`.
   Future<UserModel> signIn({
     required String emailOrUsername,
     required String password,
   }) async {
-    final cleanInput = emailOrUsername.trim();
-    final email = cleanInput.contains('@')
-        ? cleanInput
-        : '${cleanInput.toLowerCase().replaceAll(' ', '')}@obp.com.my';
-
-    debugPrint('[AuthService] Attempting login for email: $email');
-
-    // 1. Firebase Live Authentication
-    if (FirebaseService.isInitialized && _auth != null && _firestore != null) {
-      try {
-        final credential = await _auth!.signInWithEmailAndPassword(
-          email: email,
-          password: password,
-        );
-
-        final firebaseUser = credential.user;
-        if (firebaseUser == null) {
-          throw Exception('Authentication failed: user is null.');
-        }
-
-        // Fetch User record from Firestore
-        final userModel = await _fetchUserDoc(firebaseUser.uid, email);
-
-        // Strict Role-Based Access Control (RBAC)
-        if (!userModel.isDriver) {
-          debugPrint('[AuthService] RBAC Violation: user is ${userModel.role}');
-          await _auth!.signOut();
-          _currentUser = null;
-          throw const UnauthorizedRoleException(
-            'Access Denied: Managers must use the Web Dashboard (obp-fleet-hub). Only Drivers can access the mobile cabin.',
-          );
-        }
-
-        _currentUser = userModel;
-        return userModel;
-      } on FirebaseAuthException catch (e) {
-        debugPrint('[AuthService] FirebaseAuthException: ${e.code} - ${e.message}');
-        rethrow;
-      }
+    if (!FirebaseService.isInitialized) {
+      await FirebaseService.initialize();
     }
 
-    // 2. Demo / Fallback Authentication Mode
-    await Future.delayed(const Duration(milliseconds: 600));
+    final cleanInput = emailOrUsername.trim();
+    String resolvedEmail = cleanInput;
 
-    // Simulate Manager rejection test
-    if (cleanInput.toLowerCase().contains('manager') || cleanInput.toLowerCase().contains('admin')) {
+    // If the driver entered a username or driverID instead of an email, look up their email in Firestore `users`
+    if (!cleanInput.contains('@')) {
+      resolvedEmail = await _resolveEmailFromIdentifier(cleanInput);
+    }
+
+    debugPrint('[AuthService] Signing in with Firebase Auth for: $resolvedEmail');
+
+    final UserCredential credential = await _auth.signInWithEmailAndPassword(
+      email: resolvedEmail,
+      password: password,
+    );
+
+    final User? firebaseUser = credential.user;
+    if (firebaseUser == null) {
+      throw Exception('Authentication failed: Firebase user is null.');
+    }
+
+    // Fetch `users/{uid}` and verify `role == "lorry_driver"`
+    final UserModel? userModel = await fetchUserDoc(
+      firebaseUser.uid,
+      email: firebaseUser.email ?? resolvedEmail,
+    );
+
+    if (userModel == null) {
+      await _auth.signOut();
+      _currentUser = null;
       throw const UnauthorizedRoleException(
-        'Access Denied: Managers must use the Web Dashboard (obp-fleet-hub). Only Drivers can access the mobile cabin.',
+        'Access Denied: No driver profile found in Firestore users collection for this account.',
       );
     }
 
-    // Default Driver
-    _currentUser = UserModel(
-      uid: 'demo_driver_001',
-      email: email,
-      displayName: 'Ahmad Bin Razak',
-      role: 'driver',
-      driverId: cleanInput.toUpperCase(),
-      assignedVehicleId: 'veh_jdt1111',
-      phone: '+60 12-345 6789',
-      status: 'active',
-    );
-
-    return _currentUser!;
-  }
-
-  Future<UserModel> _fetchUserDoc(String uid, String email) async {
-    try {
-      final doc = await _firestore!.collection('users').doc(uid).get();
-      if (doc.exists && doc.data() != null) {
-        return UserModel.fromMap(uid, doc.data()!);
-      }
-
-      // Query by email or driverId
-      final query = await _firestore!
-          .collection('users')
-          .where('email', isEqualTo: email)
-          .limit(1)
-          .get();
-
-      if (query.docs.isNotEmpty) {
-        return UserModel.fromMap(query.docs.first.id, query.docs.first.data());
-      }
-    } catch (e) {
-      debugPrint('[AuthService] Error fetching user doc: $e');
+    if (!userModel.isDriver) {
+      debugPrint(
+        '[AuthService] Role Guard Blocked: user ${userModel.userID} has role="${userModel.role}"',
+      );
+      await _auth.signOut();
+      _currentUser = null;
+      throw UnauthorizedRoleException(
+        'Access Denied: Account role "${userModel.role}" is not authorized. Only accounts with role "lorry_driver" can sign in to the OBP Driver Hub.',
+      );
     }
 
-    // Default fallback to driver if doc missing
-    return UserModel(
-      uid: uid,
-      email: email,
-      displayName: 'Driver',
-      role: 'driver',
-      driverId: 'DRV-8821',
-      assignedVehicleId: 'veh_jdt1111',
-      status: 'active',
-    );
+    _currentUser = userModel;
+    return userModel;
+  }
+
+  Future<String> _resolveEmailFromIdentifier(String identifier) async {
+    try {
+      final byUsername = await _firestore
+          .collection('users')
+          .where('username', isEqualTo: identifier)
+          .limit(1)
+          .get();
+      if (byUsername.docs.isNotEmpty) {
+        final email = (byUsername.docs.first.data()['email'] as String?)?.trim();
+        if (email != null && email.isNotEmpty) return email;
+      }
+
+      final byDriverId = await _firestore
+          .collection('users')
+          .where('driverID', isEqualTo: identifier)
+          .limit(1)
+          .get();
+      if (byDriverId.docs.isNotEmpty) {
+        final email = (byDriverId.docs.first.data()['email'] as String?)?.trim();
+        if (email != null && email.isNotEmpty) return email;
+      }
+    } catch (e) {
+      debugPrint('[AuthService] Identifier lookup fallback: $e');
+    }
+
+    return '${identifier.toLowerCase().replaceAll(' ', '')}@obp.com.my';
+  }
+
+  Future<UserModel?> fetchUserDoc(String uid, {String? email}) async {
+    try {
+      final doc = await _firestore.collection('users').doc(uid).get();
+      if (doc.exists && doc.data() != null) {
+        return UserModel.fromMap(doc.id, doc.data()!);
+      }
+
+      final byUserId = await _firestore
+          .collection('users')
+          .where('userID', isEqualTo: uid)
+          .limit(1)
+          .get();
+      if (byUserId.docs.isNotEmpty) {
+        return UserModel.fromMap(
+          byUserId.docs.first.id,
+          byUserId.docs.first.data(),
+        );
+      }
+
+      if (email != null && email.isNotEmpty) {
+        final byEmail = await _firestore
+            .collection('users')
+            .where('email', isEqualTo: email)
+            .limit(1)
+            .get();
+        if (byEmail.docs.isNotEmpty) {
+          return UserModel.fromMap(
+            byEmail.docs.first.id,
+            byEmail.docs.first.data(),
+          );
+        }
+      }
+    } catch (e) {
+      debugPrint('[AuthService] Error fetching users/$uid: $e');
+    }
+    return null;
   }
 
   Future<void> signOut() async {
-    if (FirebaseService.isInitialized && _auth != null) {
-      await _auth!.signOut();
+    if (FirebaseService.isInitialized) {
+      await _auth.signOut();
     }
     _currentUser = null;
   }

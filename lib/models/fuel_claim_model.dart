@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 enum ClaimStatus {
   approved('Approved'),
   pending('Pending'),
@@ -7,7 +9,7 @@ enum ClaimStatus {
   const ClaimStatus(this.label);
 
   static ClaimStatus fromString(String? val) {
-    switch (val?.toLowerCase()) {
+    switch (val?.trim().toLowerCase()) {
       case 'approved':
         return ClaimStatus.approved;
       case 'rejected':
@@ -18,311 +20,243 @@ enum ClaimStatus {
   }
 }
 
+/// Firestore `fuelClaims` document model:
+/// Fields: claimID, driverID, driverName, vehicleID, plateNumber, managerID,
+/// dateSubmitted, gpsLocation, latitude, longitude, stationName, geofenceStatus,
+/// ocrMileage, previousOdometer, distanceTravelled, dieselLitres, kmPerLitre,
+/// ocrConfidence, receiptPhoto, imageHash, captureSource, isAnomaly, anomalyReason,
+/// status ("Pending" | "Approved" | "Rejected"), rejectionReason, reviewedAt
 class FuelClaimModel {
-  final String id;
-  final String claimId;
-  final String driverId;
+  final String claimID;
+  final String driverID;
   final String driverName;
-  final String vehicleId;
-  final String vehiclePlate;
+  final String vehicleID;
+  final String plateNumber;
+  final String managerID;
+  final DateTime dateSubmitted;
+  final String gpsLocation;
+  final double latitude;
+  final double longitude;
   final String stationName;
-  final double liters;
-  final double ratePerLiter; // Subsidized rate e.g. RM2.15
-  final double totalAmount;
-  final int odometerKm;
-  final String? odometerImageUrl;
-  final String? receiptImageUrl;
-  final double? gpsLatitude;
-  final double? gpsLongitude;
-  final String? gpsAddress;
-  final bool locationVerified;
-  final bool receiptUploaded;
-  final bool odometerVerified;
-  final ClaimStatus status;
-  final String? managerFeedback;
-  final DateTime createdAt;
-
-  // Anti-Spoofing & Fuel Audit Fields
-  final int? previousOdometer;
-  final int? distanceTravelled;
-  final double? kmPerLitre;
-  final double? ocrConfidence;
+  final String geofenceStatus;
+  final int ocrMileage;
+  final int previousOdometer;
+  final int distanceTravelled;
+  final double dieselLitres;
+  final double kmPerLitre;
+  final double ocrConfidence; // Stored as percentage 0.0 - 100.0
+  final String receiptPhoto; // Base64 data URI: "data:image/jpeg;base64,..."
+  final String imageHash;
   final String captureSource;
-  final String? imageHash;
   final bool isAnomaly;
-  final String? anomalyReason;
+  final String anomalyReason;
+  final ClaimStatus status;
+  final String? rejectionReason;
+  final DateTime? reviewedAt;
+
+  static const double defaultSubsidizedRate = 2.15;
 
   const FuelClaimModel({
-    required this.id,
-    required this.claimId,
-    required this.driverId,
+    required this.claimID,
+    required this.driverID,
     required this.driverName,
-    required this.vehicleId,
-    required this.vehiclePlate,
+    required this.vehicleID,
+    required this.plateNumber,
+    required this.managerID,
+    required this.dateSubmitted,
+    required this.gpsLocation,
+    required this.latitude,
+    required this.longitude,
     required this.stationName,
-    required this.liters,
-    required this.ratePerLiter,
-    required this.totalAmount,
-    required this.odometerKm,
-    this.odometerImageUrl,
-    this.receiptImageUrl,
-    this.gpsLatitude,
-    this.gpsLongitude,
-    this.gpsAddress,
-    this.locationVerified = true,
-    this.receiptUploaded = true,
-    this.odometerVerified = true,
-    this.status = ClaimStatus.pending,
-    this.managerFeedback,
-    required this.createdAt,
-    this.previousOdometer,
-    this.distanceTravelled,
-    this.kmPerLitre,
-    this.ocrConfidence,
+    required this.geofenceStatus,
+    required this.ocrMileage,
+    required this.previousOdometer,
+    required this.distanceTravelled,
+    required this.dieselLitres,
+    required this.kmPerLitre,
+    required this.ocrConfidence,
+    required this.receiptPhoto,
+    required this.imageHash,
     this.captureSource = 'live_camera',
-    this.imageHash,
     this.isAnomaly = false,
-    this.anomalyReason,
+    this.anomalyReason = '',
+    this.status = ClaimStatus.pending,
+    this.rejectionReason,
+    this.reviewedAt,
   });
 
+  // Compatibility getters used across UI cards
+  String get id => claimID;
+  String get claimId => claimID;
+  String get driverId => driverID;
+  String get vehicleId => vehicleID;
+  String get vehiclePlate => plateNumber;
+  double get liters => dieselLitres;
+  double get ratePerLiter => defaultSubsidizedRate;
+  double get totalAmount => dieselLitres * defaultSubsidizedRate;
+  int get odometerKm => ocrMileage;
+  DateTime get createdAt => dateSubmitted;
+  String? get gpsAddress => gpsLocation.isNotEmpty ? gpsLocation : null;
+  double? get gpsLatitude => latitude;
+  double? get gpsLongitude => longitude;
+  bool get locationVerified =>
+      geofenceStatus.toLowerCase().contains('match') ||
+      geofenceStatus.toLowerCase() == 'verified';
+  String? get managerFeedback =>
+      (rejectionReason != null && rejectionReason!.trim().isNotEmpty)
+          ? rejectionReason
+          : null;
+
+  /// Normalized confidence percentage (0.0 to 100.0)
+  double get ocrConfidencePercent =>
+      ocrConfidence <= 1.0 && ocrConfidence > 0.0
+          ? ocrConfidence * 100.0
+          : ocrConfidence;
+
   String get formattedDate {
-    final day = createdAt.day.toString().padLeft(2, '0');
-    final monthNames = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+    final day = dateSubmitted.day.toString().padLeft(2, '0');
+    const monthNames = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
     ];
-    final month = monthNames[createdAt.month - 1];
-    final year = createdAt.year;
-    final hour = createdAt.hour.toString().padLeft(2, '0');
-    final minute = createdAt.minute.toString().padLeft(2, '0');
+    final month = monthNames[dateSubmitted.month - 1];
+    final year = dateSubmitted.year;
+    final hour = dateSubmitted.hour.toString().padLeft(2, '0');
+    final minute = dateSubmitted.minute.toString().padLeft(2, '0');
     return '$day $month $year • $hour:$minute';
   }
 
-  factory FuelClaimModel.fromMap(String id, Map<String, dynamic> data) {
-    final liters = (data['liters'] as num?)?.toDouble() ?? 0.0;
-    final rate = (data['ratePerLiter'] as num?)?.toDouble() ?? 2.15;
-    final total = (data['totalAmount'] as num?)?.toDouble() ?? (liters * rate);
+  static DateTime _parseDateTime(dynamic raw) {
+    if (raw == null) return DateTime.now();
+    if (raw is Timestamp) return raw.toDate();
+    if (raw is DateTime) return raw;
+    if (raw is String) return DateTime.tryParse(raw) ?? DateTime.now();
+    try {
+      return (raw as dynamic).toDate() as DateTime;
+    } catch (_) {
+      return DateTime.now();
+    }
+  }
 
-    DateTime created;
-    if (data['createdAt'] != null) {
-      if (data['createdAt'] is DateTime) {
-        created = data['createdAt'] as DateTime;
-      } else if (data['createdAt'] is String) {
-        created = DateTime.tryParse(data['createdAt'] as String) ?? DateTime.now();
-      } else {
-        // Firestore Timestamp compatibility
-        try {
-          created = (data['createdAt'] as dynamic).toDate() as DateTime;
-        } catch (_) {
-          created = DateTime.now();
-        }
-      }
-    } else {
-      created = DateTime.now();
+  static DateTime? _parseNullableDateTime(dynamic raw) {
+    if (raw == null) return null;
+    if (raw is Timestamp) return raw.toDate();
+    if (raw is DateTime) return raw;
+    if (raw is String) return DateTime.tryParse(raw);
+    try {
+      return (raw as dynamic).toDate() as DateTime;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  factory FuelClaimModel.fromMap(String docId, Map<String, dynamic> data) {
+    final rawConfidence = (data['ocrConfidence'] as num?)?.toDouble() ?? 0.0;
+    final normalizedConfidence =
+        (rawConfidence <= 1.0 && rawConfidence > 0.0)
+            ? rawConfidence * 100.0
+            : rawConfidence;
+
+    final resolvedClaimId = (data['claimID'] as String?)?.trim() ??
+        (data['claimId'] as String?)?.trim();
+
+    final rawGpsLocation = data['gpsLocation'];
+    String gpsLocString = '';
+    if (rawGpsLocation is String) {
+      gpsLocString = rawGpsLocation;
+    } else if (rawGpsLocation is GeoPoint) {
+      gpsLocString =
+          '${rawGpsLocation.latitude.toStringAsFixed(5)}, ${rawGpsLocation.longitude.toStringAsFixed(5)}';
+    } else if (data['gpsAddress'] is String) {
+      gpsLocString = data['gpsAddress'] as String;
     }
 
     return FuelClaimModel(
-      id: id,
-      claimId: data['claimId'] as String? ?? id,
-      driverId: data['driverId'] as String? ?? '',
-      driverName: data['driverName'] as String? ?? 'Driver',
-      vehicleId: data['vehicleId'] as String? ?? '',
-      vehiclePlate: data['vehiclePlate'] as String? ?? 'JDT 1111',
-      stationName: data['stationName'] as String? ?? 'Shell Station',
-      liters: liters,
-      ratePerLiter: rate,
-      totalAmount: total,
-      odometerKm: (data['odometerKm'] as num?)?.toInt() ?? 0,
-      odometerImageUrl: data['odometerImageUrl'] as String?,
-      receiptImageUrl: data['receiptImageUrl'] as String?,
-      gpsLatitude: (data['gpsLatitude'] as num?)?.toDouble(),
-      gpsLongitude: (data['gpsLongitude'] as num?)?.toDouble(),
-      gpsAddress: data['gpsAddress'] as String?,
-      locationVerified: data['locationVerified'] as bool? ?? true,
-      receiptUploaded: data['receiptUploaded'] as bool? ?? true,
-      odometerVerified: data['odometerVerified'] as bool? ?? true,
-      status: ClaimStatus.fromString(data['status'] as String?),
-      managerFeedback: data['managerFeedback'] as String?,
-      createdAt: created,
-      previousOdometer: (data['previousOdometer'] as num?)?.toInt(),
-      distanceTravelled: (data['distanceTravelled'] as num?)?.toInt(),
-      kmPerLitre: (data['kmPerLitre'] as num?)?.toDouble(),
-      ocrConfidence: (data['ocrConfidence'] as num?)?.toDouble(),
-      captureSource: data['captureSource'] as String? ?? 'live_camera',
-      imageHash: data['imageHash'] as String?,
+      claimID: (resolvedClaimId != null && resolvedClaimId.isNotEmpty)
+          ? resolvedClaimId
+          : docId,
+      driverID: (data['driverID'] as String?)?.trim() ??
+          (data['driverId'] as String?)?.trim() ??
+          '',
+      driverName: (data['driverName'] as String?)?.trim() ?? '',
+      vehicleID: (data['vehicleID'] as String?)?.trim() ??
+          (data['vehicleId'] as String?)?.trim() ??
+          '',
+      plateNumber: (data['plateNumber'] as String?)?.trim() ??
+          (data['vehiclePlate'] as String?)?.trim() ??
+          '',
+      managerID: (data['managerID'] as String?)?.trim() ?? '',
+      dateSubmitted: _parseDateTime(data['dateSubmitted'] ?? data['createdAt']),
+      gpsLocation: gpsLocString,
+      latitude: (data['latitude'] as num?)?.toDouble() ??
+          (data['gpsLatitude'] as num?)?.toDouble() ??
+          0.0,
+      longitude: (data['longitude'] as num?)?.toDouble() ??
+          (data['gpsLongitude'] as num?)?.toDouble() ??
+          0.0,
+      stationName: (data['stationName'] as String?)?.trim() ?? '',
+      geofenceStatus: (data['geofenceStatus'] as String?)?.trim() ?? 'Unverified',
+      ocrMileage: (data['ocrMileage'] as num?)?.toInt() ??
+          (data['odometerKm'] as num?)?.toInt() ??
+          0,
+      previousOdometer: (data['previousOdometer'] as num?)?.toInt() ?? 0,
+      distanceTravelled: (data['distanceTravelled'] as num?)?.toInt() ?? 0,
+      dieselLitres: (data['dieselLitres'] as num?)?.toDouble() ??
+          (data['liters'] as num?)?.toDouble() ??
+          0.0,
+      kmPerLitre: (data['kmPerLitre'] as num?)?.toDouble() ?? 0.0,
+      ocrConfidence: normalizedConfidence,
+      receiptPhoto: (data['receiptPhoto'] as String?)?.trim() ??
+          (data['odometerImageUrl'] as String?)?.trim() ??
+          '',
+      imageHash: (data['imageHash'] as String?)?.trim() ?? '',
+      captureSource: (data['captureSource'] as String?)?.trim() ?? 'live_camera',
       isAnomaly: data['isAnomaly'] as bool? ?? false,
-      anomalyReason: data['anomalyReason'] as String?,
+      anomalyReason: (data['anomalyReason'] as String?)?.trim() ?? '',
+      status: ClaimStatus.fromString(data['status'] as String?),
+      rejectionReason: (data['rejectionReason'] as String?)?.trim(),
+      reviewedAt: _parseNullableDateTime(data['reviewedAt']),
     );
   }
 
-  Map<String, dynamic> toMap() {
+  Map<String, dynamic> toFirestoreMap() {
     return {
-      'claimId': claimId,
-      'driverId': driverId,
+      'claimID': claimID,
+      'driverID': driverID,
       'driverName': driverName,
-      'vehicleId': vehicleId,
-      'vehiclePlate': vehiclePlate,
+      'vehicleID': vehicleID,
+      'plateNumber': plateNumber,
+      'managerID': managerID,
+      'dateSubmitted': FieldValue.serverTimestamp(),
+      'gpsLocation': gpsLocation,
+      'latitude': latitude,
+      'longitude': longitude,
       'stationName': stationName,
-      'liters': liters,
-      'ratePerLiter': ratePerLiter,
-      'totalAmount': totalAmount,
-      'odometerKm': odometerKm,
-      'odometerImageUrl': odometerImageUrl,
-      'receiptImageUrl': receiptImageUrl,
-      'gpsLatitude': gpsLatitude,
-      'gpsLongitude': gpsLongitude,
-      'gpsAddress': gpsAddress,
-      'locationVerified': locationVerified,
-      'receiptUploaded': receiptUploaded,
-      'odometerVerified': odometerVerified,
-      'status': status.name,
-      'managerFeedback': managerFeedback,
-      'createdAt': createdAt.toIso8601String(),
+      'geofenceStatus': geofenceStatus,
+      'ocrMileage': ocrMileage,
       'previousOdometer': previousOdometer,
       'distanceTravelled': distanceTravelled,
+      'dieselLitres': dieselLitres,
       'kmPerLitre': kmPerLitre,
-      'ocrConfidence': ocrConfidence,
-      'captureSource': captureSource,
+      'ocrConfidence': ocrConfidencePercent,
+      'receiptPhoto': receiptPhoto,
       'imageHash': imageHash,
+      'captureSource': captureSource,
       'isAnomaly': isAnomaly,
       'anomalyReason': anomalyReason,
+      'status': status.label, // "Pending" | "Approved" | "Rejected"
+      'rejectionReason': rejectionReason ?? '',
+      'reviewedAt': reviewedAt != null ? Timestamp.fromDate(reviewedAt!) : null,
     };
   }
-
-  static DateTime _calcDate(int monthsAgo, int day, int hour, int minute) {
-    final now = DateTime.now();
-    int y = now.year;
-    int m = now.month - monthsAgo;
-    while (m <= 0) {
-      m += 12;
-      y -= 1;
-    }
-    final maxDay = DateTime(y, m + 1, 0).day;
-    final clampedDay = day.clamp(1, maxDay);
-    return DateTime(y, m, clampedDay, hour, minute);
-  }
-
-  static List<FuelClaimModel> dummyList = [
-    // Current Month (e.g. November 2026)
-    FuelClaimModel(
-      id: 'claim_1',
-      claimId: 'CLM-40921',
-      driverId: 'demo_driver_001',
-      driverName: 'Ahmad Bin Razak',
-      vehicleId: 'veh_jdt1111',
-      vehiclePlate: 'JDT 1111',
-      stationName: 'Shell Rawang R&R (Northbound)',
-      liters: 280.5,
-      ratePerLiter: 2.15,
-      totalAmount: 603.08,
-      odometerKm: 248930,
-      odometerImageUrl: 'https://placehold.co/600x400/png?text=Odometer+248930KM',
-      receiptImageUrl: 'https://placehold.co/400x600/png?text=Shell+Receipt+RM603.08',
-      gpsLatitude: 3.3214,
-      gpsLongitude: 101.5781,
-      gpsAddress: 'Shell Rawang R&R, Lebuhraya Utara-Selatan',
-      locationVerified: true,
-      receiptUploaded: true,
-      odometerVerified: true,
-      status: ClaimStatus.approved,
-      createdAt: _calcDate(0, 19, 14, 30),
-    ),
-    FuelClaimModel(
-      id: 'claim_2',
-      claimId: 'CLM-40918',
-      driverId: 'demo_driver_001',
-      driverName: 'Ahmad Bin Razak',
-      vehicleId: 'veh_jdt1111',
-      vehiclePlate: 'JDT 1111',
-      stationName: 'Shell Gombak Tollbound',
-      liters: 310.0,
-      ratePerLiter: 2.15,
-      totalAmount: 666.50,
-      odometerKm: 248650,
-      gpsLatitude: 3.2514,
-      gpsLongitude: 101.7312,
-      locationVerified: true,
-      receiptUploaded: true,
-      odometerVerified: false,
-      status: ClaimStatus.pending,
-      createdAt: _calcDate(0, 16, 11, 15),
-    ),
-    FuelClaimModel(
-      id: 'claim_3',
-      claimId: 'CLM-40899',
-      driverId: 'demo_driver_001',
-      driverName: 'Ahmad Bin Razak',
-      vehicleId: 'veh_jdt1111',
-      vehiclePlate: 'JDT 1111',
-      stationName: 'Shell Kempas Highway Stop',
-      liters: 350.2,
-      ratePerLiter: 2.15,
-      totalAmount: 752.93,
-      odometerKm: 248340,
-      locationVerified: true,
-      receiptUploaded: true,
-      odometerVerified: true,
-      status: ClaimStatus.approved,
-      createdAt: _calcDate(0, 9, 16, 45),
-    ),
-
-    // 1 Month Ago (e.g. October 2026)
-    FuelClaimModel(
-      id: 'claim_4',
-      claimId: 'CLM-40842',
-      driverId: 'demo_driver_001',
-      driverName: 'Ahmad Bin Razak',
-      vehicleId: 'veh_jdt1111',
-      vehiclePlate: 'JDT 1111',
-      stationName: 'Shell Pasir Gudang Port Access',
-      liters: 299.3,
-      ratePerLiter: 2.15,
-      totalAmount: 643.50,
-      odometerKm: 247990,
-      locationVerified: true,
-      receiptUploaded: true,
-      odometerVerified: true,
-      status: ClaimStatus.approved,
-      createdAt: _calcDate(1, 28, 13, 20),
-    ),
-    FuelClaimModel(
-      id: 'claim_5',
-      claimId: 'CLM-40785',
-      driverId: 'demo_driver_001',
-      driverName: 'Ahmad Bin Razak',
-      vehicleId: 'veh_jdt1111',
-      vehiclePlate: 'JDT 1111',
-      stationName: 'Shell Skudai Highway',
-      liters: 320.0,
-      ratePerLiter: 2.15,
-      totalAmount: 688.00,
-      odometerKm: 247510,
-      locationVerified: true,
-      receiptUploaded: true,
-      odometerVerified: true,
-      status: ClaimStatus.rejected,
-      managerFeedback: 'Receipt image blurry, please re-upload clear photo of Shell Card.',
-      createdAt: _calcDate(1, 15, 9, 45),
-    ),
-
-    // 2 Months Ago (e.g. September 2026)
-    FuelClaimModel(
-      id: 'claim_6',
-      claimId: 'CLM-40610',
-      driverId: 'demo_driver_001',
-      driverName: 'Ahmad Bin Razak',
-      vehicleId: 'veh_jdt1111',
-      vehiclePlate: 'JDT 1111',
-      stationName: 'Shell Senai Airport Junction',
-      liters: 275.4,
-      ratePerLiter: 2.15,
-      totalAmount: 592.11,
-      odometerKm: 246980,
-      locationVerified: true,
-      receiptUploaded: true,
-      odometerVerified: true,
-      status: ClaimStatus.approved,
-      createdAt: _calcDate(2, 22, 15, 10),
-    ),
-  ];
 }

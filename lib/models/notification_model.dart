@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 enum NotificationCategory {
   all('All'),
   quota('Quota & Claims'),
@@ -7,15 +9,15 @@ enum NotificationCategory {
   final String label;
   const NotificationCategory(this.label);
 
-  static NotificationCategory fromString(String? val) {
-    switch (val?.toLowerCase()) {
-      case 'maintenance':
-        return NotificationCategory.maintenance;
-      case 'system':
-        return NotificationCategory.system;
-      default:
-        return NotificationCategory.quota;
+  static NotificationCategory fromType(String? type) {
+    final t = type?.trim().toLowerCase() ?? '';
+    if (t.contains('maint')) {
+      return NotificationCategory.maintenance;
     }
+    if (t.contains('sys')) {
+      return NotificationCategory.system;
+    }
+    return NotificationCategory.quota;
   }
 }
 
@@ -24,166 +26,124 @@ enum NotificationPriority {
   normal,
   high;
 
-  static NotificationPriority fromString(String? val) {
-    switch (val?.toLowerCase()) {
-      case 'high':
-        return NotificationPriority.high;
-      case 'low':
-        return NotificationPriority.low;
-      default:
-        return NotificationPriority.normal;
+  static NotificationPriority fromTypeAndMessage(String type, String message) {
+    final combined = '$type $message'.toLowerCase();
+    if (combined.contains('anomaly') ||
+        combined.contains('reject') ||
+        combined.contains('warning') ||
+        combined.contains('alert')) {
+      return NotificationPriority.high;
     }
+    if (combined.contains('system') || combined.contains('info')) {
+      return NotificationPriority.low;
+    }
+    return NotificationPriority.normal;
   }
 }
 
+/// Firestore `notifications` document model:
+/// Fields: notificationID, userID, claimID, message, type, dateSent, isRead
 class NotificationModel {
-  final String id;
-  final String userId;
-  final String title;
+  final String notificationID;
+  final String userID;
+  final String claimID;
   final String message;
   final String type;
-  final String? claimId;
-  final NotificationCategory category;
-  final NotificationPriority priority;
+  final DateTime dateSent;
   final bool isRead;
-  final String? actionLabel;
-  final DateTime createdAt;
 
   const NotificationModel({
-    required this.id,
-    required this.userId,
-    required this.title,
+    required this.notificationID,
+    required this.userID,
+    required this.claimID,
     required this.message,
-    this.type = 'claim_status',
-    this.claimId,
-    required this.category,
-    this.priority = NotificationPriority.normal,
-    this.isRead = false,
-    this.actionLabel,
-    required this.createdAt,
+    required this.type,
+    required this.dateSent,
+    required this.isRead,
   });
 
+  // Compatibility getters for UI
+  String get id => notificationID;
+  String get userId => userID;
+  String? get claimId => claimID.isNotEmpty ? claimID : null;
+  DateTime get createdAt => dateSent;
+  NotificationCategory get category => NotificationCategory.fromType(type);
+  NotificationPriority get priority =>
+      NotificationPriority.fromTypeAndMessage(type, message);
+
+  String get title {
+    final t = type.trim().toLowerCase();
+    if (t.contains('anomaly')) return 'Anomaly Alert';
+    if (t.contains('approved')) return 'Fuel Claim Approved';
+    if (t.contains('rejected')) return 'Fuel Claim Rejected';
+    if (t.contains('claim')) {
+      return claimID.isNotEmpty ? 'Fuel Claim • $claimID' : 'Fuel Claim Update';
+    }
+    if (t.contains('quota')) return 'SKDS Quota Notice';
+    if (t.contains('maint')) return 'Fleet Maintenance';
+    return type.isNotEmpty ? type : 'Fleet Notification';
+  }
+
   String get timeAgo {
-    final diff = DateTime.now().difference(createdAt);
+    final diff = DateTime.now().difference(dateSent);
     if (diff.inMinutes < 1) return 'Just now';
-    if (diff.inMinutes < 60) return '${diff.inMinutes} mins ago';
-    if (diff.inHours < 24) return '${diff.inHours} hours ago';
-    if (diff.inDays < 7) return '${diff.inDays} days ago';
-    return '${createdAt.day}/${createdAt.month}/${createdAt.year}';
+    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
+    if (diff.inHours < 24) return '${diff.inHours}h ago';
+    if (diff.inDays < 7) return '${diff.inDays}d ago';
+    return '${dateSent.day.toString().padLeft(2, '0')}/${dateSent.month.toString().padLeft(2, '0')}/${dateSent.year}';
   }
 
   NotificationModel copyWith({bool? isRead}) {
     return NotificationModel(
-      id: id,
-      userId: userId,
-      title: title,
+      notificationID: notificationID,
+      userID: userID,
+      claimID: claimID,
       message: message,
       type: type,
-      claimId: claimId,
-      category: category,
-      priority: priority,
+      dateSent: dateSent,
       isRead: isRead ?? this.isRead,
-      actionLabel: actionLabel,
-      createdAt: createdAt,
     );
   }
 
-  factory NotificationModel.fromMap(String id, Map<String, dynamic> data) {
-    DateTime created;
-    if (data['createdAt'] != null) {
-      if (data['createdAt'] is DateTime) {
-        created = data['createdAt'] as DateTime;
-      } else if (data['createdAt'] is String) {
-        created = DateTime.tryParse(data['createdAt'] as String) ?? DateTime.now();
-      } else {
-        try {
-          created = (data['createdAt'] as dynamic).toDate() as DateTime;
-        } catch (_) {
-          created = DateTime.now();
-        }
-      }
-    } else {
-      created = DateTime.now();
+  static DateTime _parseDate(dynamic raw) {
+    if (raw == null) return DateTime.now();
+    if (raw is Timestamp) return raw.toDate();
+    if (raw is DateTime) return raw;
+    if (raw is String) return DateTime.tryParse(raw) ?? DateTime.now();
+    try {
+      return (raw as dynamic).toDate() as DateTime;
+    } catch (_) {
+      return DateTime.now();
     }
+  }
 
+  factory NotificationModel.fromMap(String docId, Map<String, dynamic> data) {
+    final resolvedId = (data['notificationID'] as String?)?.trim();
     return NotificationModel(
-      id: id,
-      userId: data['userId'] as String? ?? '',
-      title: data['title'] as String? ?? 'Notification',
-      message: data['message'] as String? ?? '',
-      type: data['type'] as String? ?? 'system',
-      claimId: data['claimId'] as String?,
-      category: NotificationCategory.fromString(data['category'] as String?),
-      priority: NotificationPriority.fromString(data['priority'] as String?),
+      notificationID:
+          (resolvedId != null && resolvedId.isNotEmpty) ? resolvedId : docId,
+      userID: (data['userID'] as String?)?.trim() ??
+          (data['userId'] as String?)?.trim() ??
+          '',
+      claimID: (data['claimID'] as String?)?.trim() ??
+          (data['claimId'] as String?)?.trim() ??
+          '',
+      message: (data['message'] as String?)?.trim() ?? '',
+      type: (data['type'] as String?)?.trim() ?? 'claim_update',
+      dateSent: _parseDate(data['dateSent'] ?? data['createdAt']),
       isRead: data['isRead'] as bool? ?? false,
-      actionLabel: data['actionLabel'] as String?,
-      createdAt: created,
     );
   }
 
-  Map<String, dynamic> toMap() {
+  Map<String, dynamic> toFirestoreMap() {
     return {
-      'userId': userId,
-      'title': title,
+      'notificationID': notificationID,
+      'userID': userID,
+      'claimID': claimID,
       'message': message,
       'type': type,
-      'claimId': claimId,
-      'category': category.name,
-      'priority': priority.name,
+      'dateSent': FieldValue.serverTimestamp(),
       'isRead': isRead,
-      'actionLabel': actionLabel,
-      'createdAt': createdAt.toIso8601String(),
     };
   }
-
-  static List<NotificationModel> dummyList = [
-    NotificationModel(
-      id: 'notif_1',
-      userId: 'demo_driver_001',
-      title: '78% Monthly Allowance Consumed',
-      message: 'Quota remaining: 550 L before monthly quota resets on 1 Nov 2026.',
-      type: 'quota_alert',
-      category: NotificationCategory.quota,
-      priority: NotificationPriority.high,
-      isRead: false,
-      createdAt: DateTime.now().subtract(const Duration(minutes: 15)),
-    ),
-    NotificationModel(
-      id: 'notif_2',
-      userId: 'demo_driver_001',
-      title: 'Claim #40921 Approved',
-      message: 'Claim for 280.5 L at Shell Rawang has been verified and processed by Dispatch.',
-      type: 'claim_status',
-      claimId: 'CLM-40921',
-      category: NotificationCategory.quota,
-      priority: NotificationPriority.normal,
-      isRead: true,
-      actionLabel: 'View Claim',
-      createdAt: DateTime.now().subtract(const Duration(hours: 2)),
-    ),
-    NotificationModel(
-      id: 'notif_3',
-      userId: 'demo_driver_001',
-      title: 'Odometer Rescan Requested',
-      message: 'Blurry photo detected for Claim #40918. Please upload a clear photo of the dashboard meter.',
-      type: 'claim_status',
-      claimId: 'CLM-40918',
-      category: NotificationCategory.quota,
-      priority: NotificationPriority.high,
-      isRead: false,
-      actionLabel: 'Update Photo',
-      createdAt: DateTime.now().subtract(const Duration(days: 1)),
-    ),
-    NotificationModel(
-      id: 'notif_4',
-      userId: 'demo_driver_001',
-      title: 'Routine Lorry Inspection Due',
-      message: 'Lorry JDT 1111 quarterly mechanical inspection is scheduled for 25 Oct at Pasir Gudang Depot #2.',
-      type: 'maintenance',
-      category: NotificationCategory.maintenance,
-      priority: NotificationPriority.normal,
-      isRead: true,
-      createdAt: DateTime.now().subtract(const Duration(days: 2)),
-    ),
-  ];
 }

@@ -1,61 +1,102 @@
+/// Firestore `users` document model:
+/// Fields: userID, username, name, contactNum, email, role ("lorry_driver"), driverID, assignedVehicleID, licenseNo
 class UserModel {
-  final String uid;
+  final String userID;
+  final String username;
+  final String name;
+  final String contactNum;
   final String email;
-  final String displayName;
-  final String role; // "driver" | "manager"
-  final String driverId; // e.g. "DRV-8821"
-  final String? assignedVehicleId; // e.g. "veh_jdt1111"
-  final String? phone;
-  final String status; // "active" | "inactive"
+  final String role;
+  final String driverID;
+  final String assignedVehicleID;
+  final String licenseNo;
 
   const UserModel({
-    required this.uid,
+    required this.userID,
+    required this.username,
+    required this.name,
+    required this.contactNum,
     required this.email,
-    required this.displayName,
     required this.role,
-    required this.driverId,
-    this.assignedVehicleId,
-    this.phone,
-    this.status = 'active',
+    required this.driverID,
+    required this.assignedVehicleID,
+    required this.licenseNo,
   });
 
-  bool get isDriver => role.toLowerCase() == 'driver';
-  bool get isManager => role.toLowerCase() == 'manager';
+  // Compatibility getters used by UI widgets
+  String get uid => userID;
+  String get displayName => name.isNotEmpty ? name : (username.isNotEmpty ? username : email);
+  String get driverId => driverID.isNotEmpty ? driverID : userID;
+  String? get assignedVehicleId => assignedVehicleID.isNotEmpty ? assignedVehicleID : null;
+  String? get phone => contactNum.isNotEmpty ? contactNum : null;
 
-  factory UserModel.fromMap(String uid, Map<String, dynamic> data) {
+  bool get isDriver => role.trim().toLowerCase() == 'lorry_driver';
+
+  String get initials {
+    final clean = displayName.trim();
+    if (clean.isEmpty) return 'DR';
+    final parts = clean.split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    if (parts.length >= 2) {
+      return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
+    }
+    return clean.substring(0, clean.length >= 2 ? 2 : 1).toUpperCase();
+  }
+
+  factory UserModel.fromMap(String docId, Map<String, dynamic> data) {
+    final resolvedUserId = (data['userID'] as String?)?.trim();
+    final resolvedDriverId = (data['driverID'] as String?)?.trim() ??
+        (data['driverId'] as String?)?.trim();
+    final resolvedVehicleId = (data['assignedVehicleID'] as String?)?.trim() ??
+        (data['assignedVehicleId'] as String?)?.trim() ??
+        (data['vehicleID'] as String?)?.trim() ??
+        '';
+    final resolvedName = (data['name'] as String?)?.trim() ??
+        (data['displayName'] as String?)?.trim() ??
+        (data['username'] as String?)?.trim() ??
+        '';
+
     return UserModel(
-      uid: uid,
-      email: data['email'] as String? ?? '',
-      displayName: data['displayName'] as String? ?? data['name'] as String? ?? 'Driver',
-      role: (data['role'] as String? ?? 'driver').toLowerCase(),
-      driverId: data['driverId'] as String? ?? 'DRV-8821',
-      assignedVehicleId: data['assignedVehicleId'] as String? ?? data['vehicleId'] as String?,
-      phone: data['phoneNumber'] as String? ?? data['phone'] as String?,
-      status: data['status'] as String? ?? 'active',
+      userID: (resolvedUserId != null && resolvedUserId.isNotEmpty)
+          ? resolvedUserId
+          : docId,
+      username: (data['username'] as String?)?.trim() ?? '',
+      name: resolvedName,
+      contactNum: (data['contactNum'] as String?)?.trim() ??
+          (data['phone'] as String?)?.trim() ??
+          '',
+      email: (data['email'] as String?)?.trim() ?? '',
+      role: (data['role'] as String?)?.trim() ?? '',
+      driverID: (resolvedDriverId != null && resolvedDriverId.isNotEmpty)
+          ? resolvedDriverId
+          : docId,
+      assignedVehicleID: resolvedVehicleId,
+      licenseNo: (data['licenseNo'] as String?)?.trim() ?? '',
     );
   }
 
   Map<String, dynamic> toMap() {
     return {
-      'uid': uid,
+      'userID': userID,
+      'username': username,
+      'name': name,
+      'contactNum': contactNum,
       'email': email,
-      'displayName': displayName,
       'role': role,
-      'driverId': driverId,
-      'assignedVehicleId': assignedVehicleId,
-      'phoneNumber': phone,
-      'status': status,
+      'driverID': driverID,
+      'assignedVehicleID': assignedVehicleID,
+      'licenseNo': licenseNo,
     };
   }
 
-  static const UserModel dummyDriver = UserModel(
-    uid: 'demo_driver_001',
-    email: 'ahmad.razak@obp.com.my',
-    displayName: 'Ahmad Bin Razak',
-    role: 'driver',
-    driverId: 'DRV-8821',
-    assignedVehicleId: 'veh_jdt1111',
-    phone: '+60 12-345 6789',
-    status: 'active',
+  static const UserModel empty = UserModel(
+    userID: '',
+    username: '',
+    name: '',
+    contactNum: '',
+    email: '',
+    role: '',
+    driverID: '',
+    assignedVehicleID: '',
+    licenseNo: '',
   );
 }

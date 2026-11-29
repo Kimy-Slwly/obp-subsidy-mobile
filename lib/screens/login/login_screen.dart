@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
@@ -18,8 +19,8 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _usernameController = TextEditingController(text: 'DRV-8821');
-  final _passwordController = TextEditingController(text: '••••••••');
+  final _usernameController = TextEditingController();
+  final _passwordController = TextEditingController();
   bool _obscurePassword = true;
   bool _isLoading = false;
   String? _errorMessage;
@@ -29,6 +30,25 @@ class _LoginScreenState extends State<LoginScreen> {
     _usernameController.dispose();
     _passwordController.dispose();
     super.dispose();
+  }
+
+  String _formatFirebaseAuthError(FirebaseAuthException e) {
+    switch (e.code) {
+      case 'user-not-found':
+      case 'invalid-credential':
+      case 'wrong-password':
+        return 'Invalid email/Driver ID or password. Please verify your credentials.';
+      case 'invalid-email':
+        return 'The email address format is invalid.';
+      case 'user-disabled':
+        return 'This driver account has been disabled. Contact Dispatch HQ.';
+      case 'too-many-requests':
+        return 'Too many failed attempts. Please wait a moment and try again.';
+      case 'network-request-failed':
+        return 'Network error. Please check your internet connection.';
+      default:
+        return e.message ?? 'Authentication failed (${e.code}).';
+    }
   }
 
   Future<void> _handleLogin() async {
@@ -41,7 +61,7 @@ class _LoginScreenState extends State<LoginScreen> {
       final appState = AppStateScope.of(context);
       await appState.login(
         _usernameController.text.trim(),
-        _passwordController.text.trim(),
+        _passwordController.text,
       );
 
       if (!mounted) return;
@@ -50,6 +70,16 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!mounted) return;
       setState(() => _errorMessage = e.message);
       _showRoleDeniedDialog(e.message);
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      final msg = _formatFirebaseAuthError(e);
+      setState(() => _errorMessage = msg);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(msg),
+          backgroundColor: AppColors.statusError,
+        ),
+      );
     } catch (e) {
       if (!mounted) return;
       final cleanError = e.toString().replaceFirst('Exception: ', '');
@@ -239,7 +269,7 @@ class _LoginScreenState extends State<LoginScreen> {
           const SizedBox(width: 8.0),
           Flexible(
             child: Text(
-              'Fleet Portal Online • Night Cabin Mode',
+              'Firebase Live • Lorry Driver Portal',
               style: AppTypography.labelSm.copyWith(
                 color: AppColors.textSecondary,
               ),
@@ -279,7 +309,8 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   decoration: BoxDecoration(
                     color: AppColors.crimsonMid.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(AppDimensions.radiusFull),
+                    borderRadius:
+                        BorderRadius.circular(AppDimensions.radiusFull),
                     border: Border.all(
                       color: AppColors.crimsonStart.withValues(alpha: 0.45),
                       width: 1.0,
@@ -297,7 +328,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             const SizedBox(height: 4.0),
             Text(
-              'Authenticate with your corporate Driver ID or email',
+              'Sign in with your registered email or username (role: lorry_driver)',
               style: AppTypography.bodySm.copyWith(color: AppColors.textMuted),
             ),
             const SizedBox(height: AppDimensions.md),
@@ -338,14 +369,15 @@ class _LoginScreenState extends State<LoginScreen> {
               const SizedBox(height: AppDimensions.md),
             ],
 
-            const Text('Email or Driver ID', style: AppTypography.labelMd),
+            const Text('Email or Username', style: AppTypography.labelMd),
             const SizedBox(height: AppDimensions.sm),
             TextFormField(
               controller: _usernameController,
               keyboardType: TextInputType.emailAddress,
+              autocorrect: false,
               style: AppTypography.bodyMd.copyWith(color: AppColors.textPrimary),
               decoration: const InputDecoration(
-                hintText: 'e.g. DRV-8821 or driver@obp.com.my',
+                hintText: 'driver@obp.com.my',
                 prefixIcon: Icon(
                   Icons.person_outline_rounded,
                   color: AppColors.textMuted,
@@ -353,7 +385,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               validator: (val) {
                 if (val == null || val.trim().isEmpty) {
-                  return 'Please enter your Driver ID or Email';
+                  return 'Please enter your email or username';
                 }
                 return null;
               },

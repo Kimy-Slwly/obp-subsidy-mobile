@@ -5,6 +5,7 @@ import '../../core/constants/app_typography.dart';
 import '../../core/router/app_routes.dart';
 import '../../core/state/app_state.dart';
 import '../../models/driver_model.dart';
+import '../../models/user_model.dart';
 import '../../models/vehicle_model.dart';
 import '../../widgets/obp_button.dart';
 import '../../widgets/obp_card.dart';
@@ -17,8 +18,8 @@ class DriverProfileScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final appState = AppStateScope.of(context);
-    final driver = appState.driver;
-    final vehicle = appState.assignedVehicle;
+    final uid = appState.currentUid;
+    final prefs = appState.preferences;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -28,75 +29,99 @@ class DriverProfileScreen extends StatelessWidget {
       ),
       body: SafeArea(
         bottom: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(
-            AppDimensions.screenMargin,
-            AppDimensions.sm,
-            AppDimensions.screenMargin,
-            AppDimensions.bottomScrollClearance,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Driver Identity Spotlight Bento Card
-              _buildIdentityCard(driver, vehicle),
-              const SizedBox(height: AppDimensions.mdCompact),
+        // Real-time StreamBuilder on `users/{uid}`
+        child: StreamBuilder<UserModel?>(
+          stream: appState.authService.watchUserProfile(uid),
+          initialData: appState.user,
+          builder: (context, userSnapshot) {
+            final user = userSnapshot.data ?? appState.user;
 
-              // Key Metrics 3-Tile Bento Row
-              _buildMetricsRow(driver),
-              const SizedBox(height: AppDimensions.lg),
-
-              // Section 1: Fleet & Vehicle Specifics
-              _buildSectionHeader('Fleet & Vehicle Details'),
-              const SizedBox(height: AppDimensions.sm),
-              _buildVehicleDetailsCard(driver, vehicle),
-              const SizedBox(height: AppDimensions.lg),
-
-              // Section 2: Driver Certifications & Compliance
-              _buildSectionHeader('Driver Credentials & SKDS'),
-              const SizedBox(height: AppDimensions.sm),
-              _buildCredentialsCard(driver),
-              const SizedBox(height: AppDimensions.lg),
-
-              // Section 3: App Controls & Operational Support
-              _buildSectionHeader('App Preferences & Support'),
-              const SizedBox(height: AppDimensions.sm),
-              _buildPreferencesCard(context, driver, appState),
-              const SizedBox(height: AppDimensions.lg),
-
-              // Log Out Button
-              ObpButton(
-                label: 'Log Out of Driver Hub',
-                icon: Icons.logout_rounded,
-                variant: ObpButtonVariant.outline,
-                onPressed: () => _showLogoutConfirmDialog(context, appState),
+            // Real-time StreamBuilder on `vehicles/{assignedVehicleID}`
+            return StreamBuilder<VehicleModel?>(
+              stream: appState.vehicleService.watchAssignedVehicle(
+                assignedVehicleID: user.assignedVehicleID,
+                driverUid: user.userID,
+                driverID: user.driverID,
               ),
-              const SizedBox(height: AppDimensions.md),
+              initialData: appState.assignedVehicle.vehicleID.isNotEmpty
+                  ? appState.assignedVehicle
+                  : null,
+              builder: (context, vehicleSnapshot) {
+                final vehicle =
+                    vehicleSnapshot.data ?? appState.assignedVehicle;
 
-              // App Version Footnote
-              Center(
-                child: Column(
-                  children: [
-                    Text(
-                      'OBP Driver Hub v2.4.1 (Firebase Production)',
-                      style: AppTypography.caption.copyWith(
-                        color: AppColors.textHint,
+                return SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppDimensions.screenMargin,
+                    AppDimensions.sm,
+                    AppDimensions.screenMargin,
+                    AppDimensions.bottomScrollClearance,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Driver Identity Spotlight Bento Card
+                      _buildIdentityCard(user, vehicle),
+                      const SizedBox(height: AppDimensions.mdCompact),
+
+                      // Live Vehicle & Quota Metrics 3-Tile Bento Row
+                      _buildMetricsRow(vehicle, appState),
+                      const SizedBox(height: AppDimensions.lg),
+
+                      // Section 1: Live Driver Account Details (`users` collection)
+                      _buildSectionHeader('Driver Account Details (Firestore)'),
+                      const SizedBox(height: AppDimensions.sm),
+                      _buildDriverDetailsCard(user),
+                      const SizedBox(height: AppDimensions.lg),
+
+                      // Section 2: Assigned Lorry Specifics (`vehicles` collection)
+                      _buildSectionHeader('Assigned Lorry Details (Firestore)'),
+                      const SizedBox(height: AppDimensions.sm),
+                      _buildVehicleDetailsCard(vehicle),
+                      const SizedBox(height: AppDimensions.lg),
+
+                      // Section 3: App Preferences & Operational Support
+                      _buildSectionHeader('App Preferences & Support'),
+                      const SizedBox(height: AppDimensions.sm),
+                      _buildPreferencesCard(context, prefs, appState),
+                      const SizedBox(height: AppDimensions.lg),
+
+                      // Working Log Out Button
+                      ObpButton(
+                        label: 'Log Out of Driver Hub',
+                        icon: Icons.logout_rounded,
+                        variant: ObpButtonVariant.outline,
+                        onPressed: () =>
+                            _showLogoutConfirmDialog(context, appState),
                       ),
-                    ),
-                    const SizedBox(height: 2.0),
-                    Text(
-                      'Ong Brothers Petroleum Fleet Management System',
-                      style: AppTypography.caption.copyWith(
-                        color: AppColors.textHint,
-                        fontSize: 10.5,
+                      const SizedBox(height: AppDimensions.md),
+
+                      Center(
+                        child: Column(
+                          children: [
+                            Text(
+                              'OBP Driver Hub • Firebase Live Production',
+                              style: AppTypography.caption.copyWith(
+                                color: AppColors.textHint,
+                              ),
+                            ),
+                            const SizedBox(height: 2.0),
+                            Text(
+                              'Ong Brothers Petroleum Sdn. Bhd.',
+                              style: AppTypography.caption.copyWith(
+                                color: AppColors.textHint,
+                                fontSize: 10.5,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: AppDimensions.xl),
-            ],
-          ),
+                    ],
+                  ),
+                );
+              },
+            );
+          },
         ),
       ),
     );
@@ -106,14 +131,14 @@ class DriverProfileScreen extends StatelessWidget {
     return Text(
       title,
       style: AppTypography.labelMd.copyWith(
-        color: AppColors.textMuted,
+        color: AppColors.textSecondary,
       ),
     );
   }
 
-  Widget _buildIdentityCard(DriverModel driver, VehicleModel vehicle) {
+  Widget _buildIdentityCard(UserModel user, VehicleModel vehicle) {
     return ObpCard(
-      accentColor: AppColors.primaryContainer,
+      accentColor: AppColors.crimsonStart,
       padding: const EdgeInsets.all(AppDimensions.lg),
       child: Row(
         children: [
@@ -123,7 +148,7 @@ class DriverProfileScreen extends StatelessWidget {
                 width: 64.0,
                 height: 64.0,
                 decoration: BoxDecoration(
-                  color: AppColors.surfaceContainerLow,
+                  color: Colors.white.withValues(alpha: 0.08),
                   shape: BoxShape.circle,
                   border: Border.all(
                     color: AppColors.surfaceBorder,
@@ -132,9 +157,9 @@ class DriverProfileScreen extends StatelessWidget {
                 ),
                 alignment: Alignment.center,
                 child: Text(
-                  'AR',
+                  user.initials,
                   style: AppTypography.headlineLg.copyWith(
-                    color: AppColors.secondaryContainer,
+                    color: Colors.white,
                   ),
                 ),
               ),
@@ -150,12 +175,15 @@ class DriverProfileScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(driver.name, style: AppTypography.headlineMd),
+                Text(
+                  user.displayName.isNotEmpty ? user.displayName : 'Lorry Driver',
+                  style: AppTypography.headlineMd,
+                ),
                 const SizedBox(height: 2.0),
                 Text(
-                  '${driver.id} • ${driver.role}',
+                  '${user.driverID.isNotEmpty ? user.driverID : user.userID} • ${user.role}',
                   style: AppTypography.bodySm.copyWith(
-                    color: AppColors.textMuted,
+                    color: AppColors.textSecondary,
                   ),
                 ),
                 const SizedBox(height: 8.0),
@@ -163,10 +191,11 @@ class DriverProfileScreen extends StatelessWidget {
                   spacing: 6.0,
                   runSpacing: 4.0,
                   children: [
-                    ObpStatusBadge.neutral(
-                      label: vehicle.plateNumber,
-                      icon: Icons.local_shipping_outlined,
-                    ),
+                    if (vehicle.plateNumber.isNotEmpty)
+                      ObpStatusBadge.neutral(
+                        label: vehicle.plateNumber,
+                        icon: Icons.local_shipping_outlined,
+                      ),
                     ObpStatusBadge.verified(label: 'Active Shift'),
                   ],
                 ),
@@ -178,33 +207,33 @@ class DriverProfileScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildMetricsRow(DriverModel driver) {
+  Widget _buildMetricsRow(VehicleModel vehicle, AppState appState) {
     return Row(
       children: [
         Expanded(
           child: _buildMetricTile(
-            'On-Time',
-            '${driver.onTimeRate}%',
-            Icons.timer_outlined,
-            AppColors.secondaryContainer,
-          ),
-        ),
-        const SizedBox(width: 8.0),
-        Expanded(
-          child: _buildMetricTile(
-            'Pumped',
-            '${(driver.totalDieselPumped / 1000).toStringAsFixed(0)}k L',
+            'Quota Left',
+            '${vehicle.remainingQuota.toStringAsFixed(0)} L',
             Icons.local_gas_station_outlined,
-            AppColors.primary,
+            AppColors.statusSuccess,
           ),
         ),
         const SizedBox(width: 8.0),
         Expanded(
           child: _buildMetricTile(
-            'Safety',
-            '${driver.safetyRating} ★',
-            Icons.shield_outlined,
-            AppColors.statusSuccess,
+            'Used',
+            '${vehicle.currentQuotaUsage.toStringAsFixed(0)} L',
+            Icons.water_drop_outlined,
+            AppColors.crimsonStart,
+          ),
+        ),
+        const SizedBox(width: 8.0),
+        Expanded(
+          child: _buildMetricTile(
+            'Odometer',
+            '${vehicle.lastOdometer} KM',
+            Icons.speed_rounded,
+            Colors.white,
           ),
         ),
       ],
@@ -234,7 +263,9 @@ class DriverProfileScreen extends StatelessWidget {
           const SizedBox(height: 2.0),
           Text(
             label,
-            style: AppTypography.caption.copyWith(color: AppColors.textMuted),
+            style: AppTypography.caption.copyWith(
+              color: AppColors.textSecondary,
+            ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
@@ -243,54 +274,92 @@ class DriverProfileScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildVehicleDetailsCard(DriverModel driver, VehicleModel vehicle) {
+  Widget _buildDriverDetailsCard(UserModel user) {
     return ObpCard(
       child: Column(
         children: [
           _buildInfoRow(
-            'Assigned Lorry',
-            vehicle.plateNumber,
+            'Driver ID',
+            user.driverID.isNotEmpty ? user.driverID : user.userID,
             isHighlight: true,
           ),
           const Divider(height: 18.0),
-          _buildInfoRow('Vehicle Model', vehicle.model),
-          const Divider(height: 18.0),
           _buildInfoRow(
-            'Monthly SKDS Quota',
-            '${vehicle.monthlyQuotaLimit.toStringAsFixed(0)} Liters',
+            'Full Name',
+            user.name.isNotEmpty ? user.name : user.displayName,
           ),
           const Divider(height: 18.0),
-          _buildInfoRow('Operating Company', driver.company),
+          _buildInfoRow(
+            'Username',
+            user.username.isNotEmpty ? user.username : '-',
+          ),
           const Divider(height: 18.0),
-          _buildInfoRow('Base Depot', vehicle.depot),
+          _buildInfoRow(
+            'Email Address',
+            user.email.isNotEmpty ? user.email : '-',
+          ),
           const Divider(height: 18.0),
-          _buildInfoRow('Fuel Tank Capacity', '450 Liters (Dual Tanks)'),
+          _buildInfoRow(
+            'Contact Number',
+            user.contactNum.isNotEmpty ? user.contactNum : '-',
+          ),
+          const Divider(height: 18.0),
+          _buildInfoRow(
+            'GDL License No',
+            user.licenseNo.isNotEmpty ? user.licenseNo : '-',
+            isHighlight: true,
+          ),
+          const Divider(height: 18.0),
+          _buildInfoRow('Access Role', user.role),
         ],
       ),
     );
   }
 
-  Widget _buildCredentialsCard(DriverModel driver) {
+  Widget _buildVehicleDetailsCard(VehicleModel vehicle) {
+    final hasVehicle =
+        vehicle.vehicleID.isNotEmpty || vehicle.plateNumber.isNotEmpty;
+
     return ObpCard(
       child: Column(
         children: [
           _buildInfoRow(
-            'GDL License (Class E)',
-            driver.gdlLicenseNo,
-            subValue: 'Exp: ${driver.gdlExpiry}',
-          ),
-          const Divider(height: 18.0),
-          _buildInfoRow(
-            'Hazmat Dangerous Goods',
-            driver.hazmatCertNo,
-            subValue: 'Exp: ${driver.hazmatExpiry}',
-          ),
-          const Divider(height: 18.0),
-          _buildInfoRow(
-            'Subsidy Card ID',
-            driver.subsidyCardId,
+            'Plate Number',
+            hasVehicle ? vehicle.plateNumber : 'Unassigned',
             isHighlight: true,
           ),
+          const Divider(height: 18.0),
+          _buildInfoRow(
+            'Vehicle ID',
+            vehicle.vehicleID.isNotEmpty ? vehicle.vehicleID : '-',
+          ),
+          const Divider(height: 18.0),
+          _buildInfoRow(
+            'Lorry Model',
+            vehicle.model.isNotEmpty ? vehicle.model : '-',
+          ),
+          const Divider(height: 18.0),
+          _buildInfoRow(
+            'SKDS Quota Limit',
+            '${vehicle.skdsQuotaLimit.toStringAsFixed(0)} Litres / Month',
+          ),
+          const Divider(height: 18.0),
+          _buildInfoRow(
+            'Current Quota Usage',
+            '${vehicle.currentQuotaUsage.toStringAsFixed(1)} Litres',
+          ),
+          const Divider(height: 18.0),
+          _buildInfoRow(
+            'Last Approved Odometer',
+            '${vehicle.lastOdometer} KM',
+          ),
+          const Divider(height: 18.0),
+          _buildInfoRow(
+            'Manager ID',
+            vehicle.managerID.isNotEmpty ? vehicle.managerID : '-',
+          ),
+          const Divider(height: 18.0),
+          _buildInfoRow('Operational Status', vehicle.status),
         ],
       ),
     );
@@ -298,7 +367,7 @@ class DriverProfileScreen extends StatelessWidget {
 
   Widget _buildPreferencesCard(
     BuildContext context,
-    DriverModel driver,
+    DriverPreferences prefs,
     AppState appState,
   ) {
     return ObpCard(
@@ -310,23 +379,24 @@ class DriverProfileScreen extends StatelessWidget {
               'Quick login via FaceID or Fingerprint',
               style: AppTypography.caption,
             ),
-            value: driver.biometricEnabled,
-            activeTrackColor: AppColors.primaryContainer,
-            activeThumbColor: AppColors.onPrimaryContainer,
+            value: prefs.biometricEnabled,
+            activeTrackColor: AppColors.crimsonMid,
+            activeThumbColor: Colors.white,
             contentPadding: EdgeInsets.zero,
             onChanged: (val) => appState.toggleBiometrics(val),
           ),
           const Divider(height: 14.0),
 
           SwitchListTile(
-            title: const Text('Auto-Flash for OCR', style: AppTypography.bodyMd),
+            title:
+                const Text('Auto-Flash for OCR', style: AppTypography.bodyMd),
             subtitle: const Text(
               'Enhance odometer detection in night cabins',
               style: AppTypography.caption,
             ),
-            value: driver.autoFlashEnabled,
-            activeTrackColor: AppColors.primaryContainer,
-            activeThumbColor: AppColors.onPrimaryContainer,
+            value: prefs.autoFlashEnabled,
+            activeTrackColor: AppColors.crimsonMid,
+            activeThumbColor: Colors.white,
             contentPadding: EdgeInsets.zero,
             onChanged: (val) => appState.toggleAutoFlash(val),
           ),
@@ -353,23 +423,21 @@ class DriverProfileScreen extends StatelessWidget {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: ['EN', 'BM'].map((lang) {
-                    final isSel = driver.language == lang;
+                    final isSel = prefs.language == lang;
                     return Padding(
                       padding: const EdgeInsets.only(left: 6.0),
                       child: ChoiceChip(
                         label: Text(lang),
                         selected: isSel,
-                        selectedColor: AppColors.primaryContainer,
-                        backgroundColor: AppColors.surfaceContainerLow,
+                        selectedColor: AppColors.crimsonMid,
+                        backgroundColor: Colors.white.withValues(alpha: 0.06),
                         side: BorderSide(
                           color: isSel
-                              ? AppColors.primary
+                              ? AppColors.crimsonStart
                               : AppColors.surfaceBorder,
                         ),
                         labelStyle: AppTypography.labelSm.copyWith(
-                          color: isSel
-                              ? AppColors.onPrimaryContainer
-                              : AppColors.textPrimary,
+                          color: isSel ? Colors.white : AppColors.textSecondary,
                         ),
                         onSelected: (_) => appState.setLanguage(lang),
                       ),
@@ -385,7 +453,7 @@ class DriverProfileScreen extends StatelessWidget {
             contentPadding: EdgeInsets.zero,
             leading: const Icon(
               Icons.phone_in_talk_rounded,
-              color: AppColors.secondaryContainer,
+              color: AppColors.crimsonStart,
             ),
             title: const Text(
               'Emergency Dispatch Hotline',
@@ -426,7 +494,9 @@ class DriverProfileScreen extends StatelessWidget {
           flex: 2,
           child: Text(
             label,
-            style: AppTypography.bodySm.copyWith(color: AppColors.textMuted),
+            style: AppTypography.bodySm.copyWith(
+              color: AppColors.textSecondary,
+            ),
             softWrap: true,
           ),
         ),
@@ -443,7 +513,7 @@ class DriverProfileScreen extends StatelessWidget {
                 softWrap: true,
                 style: AppTypography.labelMd.copyWith(
                   color: isHighlight
-                      ? AppColors.secondaryContainer
+                      ? AppColors.crimsonStart
                       : AppColors.textPrimary,
                 ),
               ),
@@ -480,7 +550,7 @@ class DriverProfileScreen extends StatelessWidget {
           style: AppTypography.headlineMd,
         ),
         content: const Text(
-          'Your active shift state will be saved. You can log back in with your Driver ID.',
+          'You will be signed out of Firebase Authentication and returned to the operator sign-in screen.',
           style: AppTypography.bodyMd,
         ),
         actions: [
@@ -490,8 +560,8 @@ class DriverProfileScreen extends StatelessWidget {
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primaryContainer,
-              foregroundColor: AppColors.onPrimaryContainer,
+              backgroundColor: AppColors.crimsonMid,
+              foregroundColor: Colors.white,
               minimumSize: const Size(110.0, 44.0),
             ),
             onPressed: () async {

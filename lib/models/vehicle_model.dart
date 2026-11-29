@@ -1,79 +1,90 @@
+/// Firestore `vehicles` document model:
+/// Fields: vehicleID, plateNumber, model, driverID, managerID, skdsQuotaLimit, currentQuotaUsage, lastOdometer, status
 class VehicleModel {
-  final String id;
+  final String vehicleID;
   final String plateNumber;
   final String model;
-  final double monthlyQuotaLimit; // e.g. 1400.0 L (shares 5,400L total across 4 lorries)
-  final double currentQuotaUsage; // e.g. 850.0 L
-  final String status; // "active" | "maintenance" | "inactive"
-  final String? assignedDriverId;
-  final String? assignedDriverName;
-  final int currentOdometer;
-  final String depot;
-  final DateTime? lastRefuelDate;
+  final String driverID;
+  final String managerID;
+  final double skdsQuotaLimit;
+  final double currentQuotaUsage;
+  final int lastOdometer;
+  final String status;
 
   const VehicleModel({
-    required this.id,
+    required this.vehicleID,
     required this.plateNumber,
     required this.model,
-    required this.monthlyQuotaLimit,
+    required this.driverID,
+    required this.managerID,
+    required this.skdsQuotaLimit,
     required this.currentQuotaUsage,
-    this.status = 'active',
-    this.assignedDriverId,
-    this.assignedDriverName,
-    this.currentOdometer = 248930,
-    this.depot = 'Pasir Gudang Depot #2',
-    this.lastRefuelDate,
+    required this.lastOdometer,
+    required this.status,
   });
 
-  double get remainingQuota => (monthlyQuotaLimit - currentQuotaUsage).clamp(0.0, monthlyQuotaLimit);
-  double get usagePercentage => (currentQuotaUsage / monthlyQuotaLimit).clamp(0.0, 1.0);
-  double get remainingPercentage => (remainingQuota / monthlyQuotaLimit).clamp(0.0, 1.0);
+  // Compatibility getters
+  String get id => vehicleID;
+  double get monthlyQuotaLimit => skdsQuotaLimit;
+  int get currentOdometer => lastOdometer;
+  String get depot => 'Ong Brothers Petroleum Fleet';
+
+  double get remainingQuota =>
+      (skdsQuotaLimit - currentQuotaUsage).clamp(0.0, skdsQuotaLimit > 0 ? skdsQuotaLimit : double.infinity);
+
+  double get usagePercentage =>
+      skdsQuotaLimit > 0 ? (currentQuotaUsage / skdsQuotaLimit).clamp(0.0, 1.0) : 0.0;
+
+  double get remainingPercentage =>
+      skdsQuotaLimit > 0 ? (remainingQuota / skdsQuotaLimit).clamp(0.0, 1.0) : 0.0;
 
   bool get isActive => status.toLowerCase() == 'active';
   bool get isMaintenance => status.toLowerCase() == 'maintenance';
 
-  factory VehicleModel.fromMap(String id, Map<String, dynamic> data) {
+  factory VehicleModel.fromMap(String docId, Map<String, dynamic> data) {
+    final resolvedId = (data['vehicleID'] as String?)?.trim();
     return VehicleModel(
-      id: id,
-      plateNumber: data['plateNumber'] as String? ?? data['plate'] as String? ?? 'JDT 1111',
-      model: data['model'] as String? ?? 'Scania R500 (40T)',
-      monthlyQuotaLimit: (data['monthlyQuotaLimit'] as num?)?.toDouble() ?? 1400.0,
-      currentQuotaUsage: (data['currentQuotaUsage'] as num?)?.toDouble() ?? (data['quotaUsed'] as num?)?.toDouble() ?? 850.0,
-      status: data['status'] as String? ?? 'active',
-      assignedDriverId: data['assignedDriverId'] as String?,
-      assignedDriverName: data['assignedDriverName'] as String?,
-      currentOdometer: (data['currentOdometer'] as num?)?.toInt() ?? 248930,
-      depot: data['depot'] as String? ?? 'Pasir Gudang Depot #2',
-      lastRefuelDate: data['lastRefuelDate'] != null ? DateTime.tryParse(data['lastRefuelDate'].toString()) : null,
+      vehicleID: (resolvedId != null && resolvedId.isNotEmpty) ? resolvedId : docId,
+      plateNumber: (data['plateNumber'] as String?)?.trim() ?? '',
+      model: (data['model'] as String?)?.trim() ?? '',
+      driverID: (data['driverID'] as String?)?.trim() ??
+          (data['assignedDriverId'] as String?)?.trim() ??
+          '',
+      managerID: (data['managerID'] as String?)?.trim() ?? '',
+      skdsQuotaLimit: (data['skdsQuotaLimit'] as num?)?.toDouble() ??
+          (data['monthlyQuotaLimit'] as num?)?.toDouble() ??
+          0.0,
+      currentQuotaUsage: (data['currentQuotaUsage'] as num?)?.toDouble() ?? 0.0,
+      lastOdometer: (data['lastOdometer'] as num?)?.toInt() ??
+          (data['currentOdometer'] as num?)?.toInt() ??
+          0,
+      status: (data['status'] as String?)?.trim() ?? 'Active',
     );
   }
 
   Map<String, dynamic> toMap() {
     return {
-      'id': id,
+      'vehicleID': vehicleID,
       'plateNumber': plateNumber,
       'model': model,
-      'monthlyQuotaLimit': monthlyQuotaLimit,
+      'driverID': driverID,
+      'managerID': managerID,
+      'skdsQuotaLimit': skdsQuotaLimit,
       'currentQuotaUsage': currentQuotaUsage,
+      'lastOdometer': lastOdometer,
       'status': status,
-      'assignedDriverId': assignedDriverId,
-      'assignedDriverName': assignedDriverName,
-      'currentOdometer': currentOdometer,
-      'depot': depot,
-      'lastRefuelDate': lastRefuelDate?.toIso8601String(),
     };
   }
 
-  static const VehicleModel dummy = VehicleModel(
-    id: 'veh_jdt1111',
-    plateNumber: 'JDT 1111',
-    model: 'Scania R500 (40T Tanker)',
-    monthlyQuotaLimit: 1400.0,
-    currentQuotaUsage: 850.0,
-    status: 'active',
-    assignedDriverId: 'DRV-8821',
-    assignedDriverName: 'Ahmad Bin Razak',
-    currentOdometer: 248930,
-    depot: 'Pasir Gudang Depot #2',
+  static const VehicleModel empty = VehicleModel(
+    vehicleID: '',
+    plateNumber: '',
+    model: '',
+    driverID: '',
+    managerID: '',
+    skdsQuotaLimit: 0.0,
+    currentQuotaUsage: 0.0,
+    lastOdometer: 0,
+    status: 'Unassigned',
   );
 }

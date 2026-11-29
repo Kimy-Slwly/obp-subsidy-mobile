@@ -1,4 +1,8 @@
 class QuotaModel {
+  static const double fleetMonthlyPoolLimit = 5400.0;
+  static const double defaultSubsidizedRate = 2.15;
+  static const double defaultMarketRate = 3.35;
+
   final double currentBalance;
   final double monthlyLimit;
   final double subsidizedRate;
@@ -9,21 +13,32 @@ class QuotaModel {
   const QuotaModel({
     required this.currentBalance,
     required this.monthlyLimit,
-    required this.subsidizedRate,
-    required this.marketRate,
+    this.subsidizedRate = defaultSubsidizedRate,
+    this.marketRate = defaultMarketRate,
     required this.resetDaysRemaining,
     required this.resetDate,
   });
 
-  double get consumed => monthlyLimit - currentBalance;
-  double get percentageUsed => ((consumed / monthlyLimit) * 100).clamp(0.0, 100.0);
-  double get percentageRemaining => ((currentBalance / monthlyLimit) * 100).clamp(0.0, 100.0);
+  double get consumed => (monthlyLimit - currentBalance).clamp(0.0, monthlyLimit);
+  double get percentageUsed =>
+      monthlyLimit > 0 ? ((consumed / monthlyLimit) * 100).clamp(0.0, 100.0) : 0.0;
+  double get percentageRemaining =>
+      monthlyLimit > 0 ? ((currentBalance / monthlyLimit) * 100).clamp(0.0, 100.0) : 0.0;
 
-  /// Computes the 1st day of the upcoming month dynamically (e.g. "1 Dec 2026")
   static String formatNextResetDate([DateTime? referenceDate]) {
     const monthNames = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
     ];
     final now = referenceDate ?? DateTime.now();
     int nextMonth = now.month + 1;
@@ -35,7 +50,6 @@ class QuotaModel {
     return '1 ${monthNames[nextMonth - 1]} $nextYear';
   }
 
-  /// Computes days left until the 1st of the next month
   static int calcDaysRemaining([DateTime? referenceDate]) {
     final now = referenceDate ?? DateTime.now();
     int nextMonth = now.month + 1;
@@ -48,12 +62,12 @@ class QuotaModel {
     return nextFirst.difference(now).inDays.clamp(1, 31);
   }
 
-  static QuotaModel get dummy => QuotaModel(
-    currentBalance: 760.0,
-    monthlyLimit: 1400.0,
-    subsidizedRate: 2.15,
-    marketRate: 3.35,
-    resetDaysRemaining: calcDaysRemaining(),
-    resetDate: formatNextResetDate(),
-  );
+  static QuotaModel empty() => QuotaModel(
+        currentBalance: 0.0,
+        monthlyLimit: 0.0,
+        subsidizedRate: defaultSubsidizedRate,
+        marketRate: defaultMarketRate,
+        resetDaysRemaining: calcDaysRemaining(),
+        resetDate: formatNextResetDate(),
+      );
 }

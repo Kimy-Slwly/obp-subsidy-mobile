@@ -1,94 +1,64 @@
-import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import '../models/fuel_claim_model.dart';
 import 'firebase_service.dart';
 
 class FuelClaimService {
-  final FirebaseFirestore? _firestore = FirebaseService.isInitialized ? FirebaseFirestore.instance : null;
-  final FirebaseStorage? _storage = FirebaseService.isInitialized ? FirebaseStorage.instance : null;
+  FirebaseFirestore get _firestore => FirebaseFirestore.instance;
 
-  // In-memory fallback list
-  static final List<FuelClaimModel> _fallbackClaims = List.from(FuelClaimModel.dummyList);
-
-  Stream<List<FuelClaimModel>> getDriverClaimsStream(String driverId) {
-    if (!FirebaseService.isInitialized || _firestore == null) {
-      return Stream.value(List<FuelClaimModel>.unmodifiable(_fallbackClaims));
+  /// Real-time stream of `fuelClaims` filtered by `driverID == uid` (or matching user's `driverID`),
+  /// ordered by `dateSubmitted` descending.
+  Stream<List<FuelClaimModel>> watchDriverClaims({
+    required String uid,
+    String? driverID,
+    int? limit,
+  }) {
+    if (!FirebaseService.isInitialized || uid.trim().isEmpty) {
+      return Stream.value(const <FuelClaimModel>[]);
     }
 
-    return _firestore!
-        .collection('fuel_claims')
-        .where('driverId', isEqualTo: driverId)
-        .orderBy('createdAt', descending: true)
-        .snapshots()
-        .map<List<FuelClaimModel>>((snapshot) {
-      if (snapshot.docs.isEmpty) {
-        return List<FuelClaimModel>.unmodifiable(_fallbackClaims);
-      }
-      return snapshot.docs
-          .map<FuelClaimModel>((doc) => FuelClaimModel.fromMap(doc.id, doc.data()))
+    final keys = <String>{
+      uid.trim(),
+      if (driverID != null && driverID.trim().isNotEmpty) driverID.trim(),
+    }.toList();
+
+    final Query<Map<String, dynamic>> query = keys.length == 1
+        ? _firestore
+            .collection('fuelClaims')
+            .where('driverID', isEqualTo: keys.first)
+        : _firestore
+            .collection('fuelClaims')
+            .where('driverID', whereIn: keys);
+
+    return query.snapshots().map<List<FuelClaimModel>>((snapshot) {
+      final list = snapshot.docs
+          .map<FuelClaimModel>(
+            (doc) => FuelClaimModel.fromMap(doc.id, doc.data()),
+          )
           .toList();
+
+      // Sort newest first by dateSubmitted descending
+      list.sort((a, b) => b.dateSubmitted.compareTo(a.dateSubmitted));
+
+      if (limit != null && list.length > limit) {
+        return list.take(limit).toList();
+      }
+      return list;
     }).handleError((error) {
-      debugPrint('[FuelClaimService] Error listening to claims: $error');
+      debugPrint('[FuelClaimService] Error streaming fuelClaims: $error');
     });
   }
 
-  /// Retrieves the latest approved odometer reading for a vehicle from Firestore.
-  /// Falls back to the vehicle's baseline odometer if no approved claims exist.
-  Future<int> getLastApprovedOdometer({
-    required String vehicleId,
-    int fallbackOdometer = 248000,
-  }) async {
-    if (!FirebaseService.isInitialized || _firestore == null) {
-      return fallbackOdometer;
-    }
-
-    try {
-      final query = await _firestore!
-          .collection('fuel_claims')
-          .where('vehicleId', isEqualTo: vehicleId)
-          .where('status', isEqualTo: 'approved')
-          .orderBy('createdAt', descending: true)
-          .limit(1)
-          .get();
-
-      if (query.docs.isNotEmpty) {
-        final data = query.docs.first.data();
-        final odo = (data['odometerKm'] as num?)?.toInt();
-        if (odo != null && odo > 0) {
-          debugPrint('[FuelClaimService] Latest approved odometer for $vehicleId: $odo km');
-          return odo;
-        }
-      }
-
-      // Check baseline vehicle document in Firestore
-      final vehicleDoc = await _firestore!.collection('vehicles').doc(vehicleId).get();
-      if (vehicleDoc.exists) {
-        final vData = vehicleDoc.data();
-        final vOdo = (vData?['currentOdometer'] as num?)?.toInt();
-        if (vOdo != null && vOdo > 0) {
-          debugPrint('[FuelClaimService] Baseline odometer from vehicle record: $vOdo km');
-          return vOdo;
-        }
-      }
-    } catch (e) {
-      debugPrint('[FuelClaimService] Error fetching last approved odometer: $e');
-    }
-
-    return fallbackOdometer;
-  }
-
-  /// Checks Firestore to ensure an identical image hash has not been submitted previously.
+  /// Checks `fuelClaims` where `imageHash == hash` to block duplicate image reuse.
   Future<bool> checkIsDuplicateImageHash(String imageHash) async {
-    if (!FirebaseService.isInitialized || _firestore == null || imageHash.isEmpty) {
+    if (!FirebaseService.isInitialized || imageHash.trim().isEmpty) {
       return false;
     }
 
     try {
-      final query = await _firestore!
-          .collection('fuel_claims')
-          .where('imageHash', isEqualTo: imageHash)
+      final query = await _firestore
+          .collection('fuelClaims')
+          .where('imageHash', isEqualTo: imageHash.trim())
           .limit(1)
           .get();
 
@@ -99,123 +69,90 @@ class FuelClaimService {
     }
   }
 
+  /// Writes a new claim directly to `fuelClaims/{claimID}` with `receiptPhoto` storing
+  /// the compressed `"data:image/jpeg;base64,..."` string, `status: "Pending"`, and
+  /// `dateSubmitted: FieldValue.serverTimestamp()`, and writes a notification document
+  /// in `notifications` for the vehicle's `managerID`.
   Future<FuelClaimModel> submitClaim({
-    required String driverId,
+    required String driverID,
     required String driverName,
-    required String vehicleId,
-    required String vehiclePlate,
+    required String vehicleID,
+    required String plateNumber,
+    required String managerID,
+    required String gpsLocation,
+    required double latitude,
+    required double longitude,
     required String stationName,
-    required double liters,
-    required double ratePerLiter,
-    required int odometerKm,
-    File? odometerFile,
-    File? receiptFile,
-    double? gpsLatitude,
-    double? gpsLongitude,
-    String? gpsAddress,
-    int? previousOdometer,
-    int? distanceTravelled,
-    double? kmPerLitre,
-    double? ocrConfidence,
-    String captureSource = 'live_camera',
-    String? imageHash,
-    bool isAnomaly = false,
-    String? anomalyReason,
+    required String geofenceStatus,
+    required int ocrMileage,
+    required int previousOdometer,
+    required int distanceTravelled,
+    required double dieselLitres,
+    required double kmPerLitre,
+    required double ocrConfidencePercent,
+    required String receiptPhotoBase64,
+    required String imageHash,
+    required String captureSource,
+    required bool isAnomaly,
+    required String anomalyReason,
   }) async {
-    final claimId = 'CLM-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
-    String? odoUrl;
-    String? receiptUrl;
-
-    // 1. Upload Images to Firebase Storage (if available and files provided)
-    if (FirebaseService.isInitialized && _storage != null) {
-      try {
-        if (odometerFile != null && await odometerFile.exists()) {
-          final odoRef = _storage!.ref('fuel_claims/$claimId/odometer_${DateTime.now().millisecondsSinceEpoch}.jpg');
-          final uploadTask = await odoRef.putFile(odometerFile);
-          odoUrl = await uploadTask.ref.getDownloadURL();
-          debugPrint('[FuelClaimService] Uploaded watermarked odometer image: $odoUrl');
-        }
-
-        if (receiptFile != null && await receiptFile.exists()) {
-          final receiptRef = _storage!.ref('fuel_claims/$claimId/receipt_${DateTime.now().millisecondsSinceEpoch}.jpg');
-          final uploadTask = await receiptRef.putFile(receiptFile);
-          receiptUrl = await uploadTask.ref.getDownloadURL();
-          debugPrint('[FuelClaimService] Uploaded receipt image: $receiptUrl');
-        }
-      } catch (e) {
-        debugPrint('[FuelClaimService] Warning: Storage upload error: $e. Proceeding with claim submission.');
-      }
-    }
-
-    final totalAmount = liters * ratePerLiter;
+    final docRef = _firestore.collection('fuelClaims').doc();
+    final String claimID = docRef.id;
 
     final claim = FuelClaimModel(
-      id: claimId,
-      claimId: claimId,
-      driverId: driverId,
+      claimID: claimID,
+      driverID: driverID,
       driverName: driverName,
-      vehicleId: vehicleId,
-      vehiclePlate: vehiclePlate,
+      vehicleID: vehicleID,
+      plateNumber: plateNumber,
+      managerID: managerID,
+      dateSubmitted: DateTime.now(),
+      gpsLocation: gpsLocation,
+      latitude: latitude,
+      longitude: longitude,
       stationName: stationName,
-      liters: liters,
-      ratePerLiter: ratePerLiter,
-      totalAmount: totalAmount,
-      odometerKm: odometerKm,
-      odometerImageUrl: odoUrl,
-      receiptImageUrl: receiptUrl,
-      gpsLatitude: gpsLatitude,
-      gpsLongitude: gpsLongitude,
-      gpsAddress: gpsAddress,
-      locationVerified: gpsLatitude != null,
-      receiptUploaded: receiptUrl != null || receiptFile != null,
-      odometerVerified: true,
-      status: ClaimStatus.pending,
-      createdAt: DateTime.now(),
+      geofenceStatus: geofenceStatus,
+      ocrMileage: ocrMileage,
       previousOdometer: previousOdometer,
       distanceTravelled: distanceTravelled,
+      dieselLitres: dieselLitres,
       kmPerLitre: kmPerLitre,
-      ocrConfidence: ocrConfidence,
-      captureSource: captureSource,
+      ocrConfidence: ocrConfidencePercent,
+      receiptPhoto: receiptPhotoBase64,
       imageHash: imageHash,
+      captureSource: captureSource,
       isAnomaly: isAnomaly,
       anomalyReason: anomalyReason,
+      status: ClaimStatus.pending,
+      rejectionReason: '',
+      reviewedAt: null,
     );
 
-    // 2. Write to Firestore `fuel_claims` collection
-    if (FirebaseService.isInitialized && _firestore != null) {
-      try {
-        await _firestore!.collection('fuel_claims').doc(claimId).set(claim.toMap());
+    // 1. Write complete document directly to `fuelClaims/{claimID}`
+    await docRef.set(claim.toFirestoreMap());
 
-        // Increment vehicle's currentQuotaUsage and currentOdometer
-        await _firestore!.collection('vehicles').doc(vehicleId).update({
-          'currentQuotaUsage': FieldValue.increment(liters),
-          'currentOdometer': odometerKm,
-          'lastRefuelDate': FieldValue.serverTimestamp(),
-        });
+    // 2. Write a notification document in `notifications` for the vehicle's `managerID`
+    final notifRef = _firestore.collection('notifications').doc();
+    final String targetManagerId =
+        managerID.trim().isNotEmpty ? managerID.trim() : driverID;
+    final String notifMessage = isAnomaly
+        ? 'Anomaly alert on fuel claim for $plateNumber (${dieselLitres.toStringAsFixed(1)} L at $stationName): $anomalyReason'
+        : 'New fuel claim submitted for $plateNumber (${dieselLitres.toStringAsFixed(1)} L at $stationName, $ocrMileage KM).';
 
-        // Add driver notification (with anomaly flag indicator if detected)
-        await _firestore!.collection('notifications').add({
-          'userId': driverId,
-          'title': isAnomaly ? 'Claim Submitted (Under Audit): $claimId' : 'New Claim Submitted: $claimId',
-          'message': isAnomaly
-              ? '${liters.toStringAsFixed(1)} L at $stationName logged with audit note: $anomalyReason.'
-              : '${liters.toStringAsFixed(1)} L at $stationName is pending manager verification.',
-          'type': 'claim_status',
-          'claimId': claimId,
-          'category': 'quota',
-          'priority': isAnomaly ? 'high' : 'normal',
-          'isRead': false,
-          'createdAt': FieldValue.serverTimestamp(),
-        });
+    await notifRef.set({
+      'notificationID': notifRef.id,
+      'userID': targetManagerId,
+      'claimID': claimID,
+      'message': notifMessage,
+      'type': isAnomaly ? 'anomaly_alert' : 'new_claim',
+      'dateSent': FieldValue.serverTimestamp(),
+      'isRead': false,
+    });
 
-        debugPrint('[FuelClaimService] Claim document saved to Firestore: $claimId (Anomaly: $isAnomaly)');
-      } catch (e) {
-        debugPrint('[FuelClaimService] Error writing claim to Firestore: $e');
-      }
-    }
+    debugPrint(
+      '[FuelClaimService] Saved fuelClaims/$claimID & notification/${notifRef.id} for manager $targetManagerId',
+    );
 
-    // Always maintain local cache for responsive UI
-    _fallbackClaims.insert(0, claim);
     return claim;
   }
 }
