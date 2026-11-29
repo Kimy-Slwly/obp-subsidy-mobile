@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "565975883235",
+    "project_id": "fuel-subsidy-system",
+    "storage_bucket": "fuel-subsidy-system.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:565975883235:android:57a1f3d47db8c8691514d6",
+        "android_client_info": {
+          "package_name": "com.example.obp_subsidy_mobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC6MDnIt6poCIipcUcCpz5W9BxJmiQ3QtQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

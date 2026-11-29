@@ -12,10 +12,10 @@ dependencies:
   cupertino_icons: ^1.0.8
 
   # Firebase Ecosystem (Shared backend with Next.js web dashboard)
-  firebase_core: ^3.6.0
-  firebase_auth: ^5.3.1
-  cloud_firestore: ^5.4.4
-  firebase_storage: ^12.3.4
+  firebase_core: ^5.1.0
+  firebase_auth: ^7.0.1
+  cloud_firestore: ^7.1.0
+  firebase_storage: ^14.0.1
 
   # Hardware integrations (OCR Odometer, Receipt Photo & GPS Location)
   image_picker: ^1.1.2
