@@ -45,7 +45,7 @@ class ClaimHistoryScreen extends StatefulWidget {
 class _ClaimHistoryScreenState extends State<ClaimHistoryScreen> {
   late final List<MonthFilterOption> _monthOptions;
   late MonthFilterOption _selectedMonth;
-  ClaimStatus? _selectedStatus; // null means "All Statuses"
+  ClaimStatus? _selectedStatus;
 
   @override
   void initState() {
@@ -55,8 +55,18 @@ class _ClaimHistoryScreenState extends State<ClaimHistoryScreen> {
 
   void _initMonthOptions() {
     const monthNames = [
-      'January', 'February', 'March', 'April', 'May', 'June',
-      'July', 'August', 'September', 'October', 'November', 'December'
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
     ];
 
     final now = DateTime.now();
@@ -64,7 +74,6 @@ class _ClaimHistoryScreenState extends State<ClaimHistoryScreen> {
       const MonthFilterOption(label: 'All'),
     ];
 
-    // Generate last 4 months dynamically starting from the current month
     for (int i = 0; i < 4; i++) {
       int y = now.year;
       int m = now.month - i;
@@ -72,14 +81,15 @@ class _ClaimHistoryScreenState extends State<ClaimHistoryScreen> {
         m += 12;
         y -= 1;
       }
-      _monthOptions.add(MonthFilterOption(
-        label: '${monthNames[m - 1]} $y',
-        year: y,
-        month: m,
-      ));
+      _monthOptions.add(
+        MonthFilterOption(
+          label: '${monthNames[m - 1]} $y',
+          year: y,
+          month: m,
+        ),
+      );
     }
 
-    // Default to the current month (index 1)
     _selectedMonth = _monthOptions[1];
   }
 
@@ -88,12 +98,13 @@ class _ClaimHistoryScreenState extends State<ClaimHistoryScreen> {
 
     showModalBottomSheet(
       context: context,
-      backgroundColor: AppColors.surfaceContainer,
+      backgroundColor: AppColors.surfaceCard,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
           top: Radius.circular(AppDimensions.radiusXl),
         ),
+        side: BorderSide(color: AppColors.surfaceBorder, width: 1.0),
       ),
       builder: (ctx) {
         return StatefulBuilder(
@@ -122,7 +133,10 @@ class _ClaimHistoryScreenState extends State<ClaimHistoryScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text('Filter by Status', style: AppTypography.headlineMd),
+                        const Text(
+                          'Filter by Status',
+                          style: AppTypography.headlineMd,
+                        ),
                         if (tempStatus != null)
                           TextButton(
                             onPressed: () {
@@ -130,7 +144,9 @@ class _ClaimHistoryScreenState extends State<ClaimHistoryScreen> {
                             },
                             child: Text(
                               'Reset',
-                              style: AppTypography.labelSm.copyWith(color: AppColors.statusError),
+                              style: AppTypography.labelSm.copyWith(
+                                color: AppColors.statusError,
+                              ),
                             ),
                           ),
                       ],
@@ -138,34 +154,42 @@ class _ClaimHistoryScreenState extends State<ClaimHistoryScreen> {
                     const SizedBox(height: AppDimensions.xs),
                     Text(
                       'Showing claims for ${_selectedMonth.label}. Filter by approval state:',
-                      style: AppTypography.bodySm.copyWith(color: AppColors.textMuted),
+                      style: AppTypography.bodySm.copyWith(
+                        color: AppColors.textMuted,
+                      ),
                     ),
-                    const SizedBox(height: AppDimensions.lg),
+                    const SizedBox(height: AppDimensions.md),
                     _buildStatusFilterOption(
                       title: 'All Statuses',
                       subtitle: 'Show approved, pending, and rejected claims',
                       icon: Icons.all_inclusive_rounded,
-                      color: AppColors.textPrimary,
+                      color: AppColors.secondaryContainer,
                       isSelected: tempStatus == null,
                       onTap: () => setModalState(() => tempStatus = null),
                     ),
                     const SizedBox(height: AppDimensions.sm),
                     _buildStatusFilterOption(
                       title: 'Approved',
-                      subtitle: 'Approved & credited to subsidized diesel balance',
+                      subtitle:
+                          'Approved & credited to subsidized diesel balance',
                       icon: Icons.check_circle_rounded,
                       color: AppColors.statusSuccess,
                       isSelected: tempStatus == ClaimStatus.approved,
-                      onTap: () => setModalState(() => tempStatus = ClaimStatus.approved),
+                      onTap: () => setModalState(
+                        () => tempStatus = ClaimStatus.approved,
+                      ),
                     ),
                     const SizedBox(height: AppDimensions.sm),
                     _buildStatusFilterOption(
                       title: 'Pending Review',
-                      subtitle: 'Waiting for manager verification on web dashboard',
+                      subtitle:
+                          'Waiting for manager verification on web dashboard',
                       icon: Icons.schedule_rounded,
-                      color: AppColors.secondaryContainer,
+                      color: AppColors.statusWarning,
                       isSelected: tempStatus == ClaimStatus.pending,
-                      onTap: () => setModalState(() => tempStatus = ClaimStatus.pending),
+                      onTap: () => setModalState(
+                        () => tempStatus = ClaimStatus.pending,
+                      ),
                     ),
                     const SizedBox(height: AppDimensions.sm),
                     _buildStatusFilterOption(
@@ -174,7 +198,9 @@ class _ClaimHistoryScreenState extends State<ClaimHistoryScreen> {
                       icon: Icons.cancel_rounded,
                       color: AppColors.statusError,
                       isSelected: tempStatus == ClaimStatus.rejected,
-                      onTap: () => setModalState(() => tempStatus = ClaimStatus.rejected),
+                      onTap: () => setModalState(
+                        () => tempStatus = ClaimStatus.rejected,
+                      ),
                     ),
                     const SizedBox(height: AppDimensions.lg),
                     ObpButton(
@@ -207,7 +233,8 @@ class _ClaimHistoryScreenState extends State<ClaimHistoryScreen> {
     required VoidCallback onTap,
   }) {
     return Material(
-      color: isSelected ? AppColors.surfaceContainerHigh : AppColors.surfaceCard,
+      color:
+          isSelected ? AppColors.surfaceContainerHigh : AppColors.surfaceContainerLow,
       borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
       child: InkWell(
         onTap: onTap,
@@ -217,7 +244,9 @@ class _ClaimHistoryScreenState extends State<ClaimHistoryScreen> {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
             border: Border.all(
-              color: isSelected ? AppColors.secondaryContainer : AppColors.surfaceBorder,
+              color: isSelected
+                  ? AppColors.primaryContainer
+                  : AppColors.surfaceBorder,
               width: isSelected ? 1.5 : 1.0,
             ),
           ),
@@ -226,7 +255,7 @@ class _ClaimHistoryScreenState extends State<ClaimHistoryScreen> {
               Container(
                 padding: const EdgeInsets.all(8.0),
                 decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.15),
+                  color: color.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(AppDimensions.radiusSm),
                 ),
                 child: Icon(icon, color: color, size: 20.0),
@@ -240,26 +269,34 @@ class _ClaimHistoryScreenState extends State<ClaimHistoryScreen> {
                       title,
                       style: AppTypography.labelMd.copyWith(
                         color: AppColors.textPrimary,
-                        fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
                       ),
                     ),
                     const SizedBox(height: 2.0),
                     Text(
                       subtitle,
-                      style: AppTypography.caption.copyWith(color: AppColors.textMuted),
+                      style: AppTypography.caption.copyWith(
+                        color: AppColors.textMuted,
+                      ),
                     ),
                   ],
                 ),
               ),
               if (isSelected)
-                const Icon(Icons.check_circle_rounded, color: AppColors.secondaryContainer, size: 20.0)
+                const Icon(
+                  Icons.check_circle_rounded,
+                  color: AppColors.secondaryContainer,
+                  size: 20.0,
+                )
               else
                 Container(
                   width: 20.0,
                   height: 20.0,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    border: Border.all(color: AppColors.surfaceBorder, width: 1.5),
+                    border: Border.all(
+                      color: AppColors.surfaceBorder,
+                      width: 1.5,
+                    ),
                   ),
                 ),
             ],
@@ -274,7 +311,6 @@ class _ClaimHistoryScreenState extends State<ClaimHistoryScreen> {
     final appState = AppStateScope.of(context);
     final allClaims = appState.claims;
 
-    // Apply Real Filtering Logic (Month + Status)
     final filteredClaims = allClaims.where((c) {
       if (!_selectedMonth.isAll) {
         if (c.createdAt.year != _selectedMonth.year ||
@@ -292,11 +328,11 @@ class _ClaimHistoryScreenState extends State<ClaimHistoryScreen> {
       return true;
     }).toList();
 
-    // Calculate totals based on filtered claims
-    final totalLiters = filteredClaims.fold<double>(0.0, (acc, c) => acc + c.liters);
-    final totalSpend = filteredClaims.fold<double>(0.0, (acc, c) => acc + c.totalAmount);
+    final totalLiters =
+        filteredClaims.fold<double>(0.0, (acc, c) => acc + c.liters);
+    final totalSpend =
+        filteredClaims.fold<double>(0.0, (acc, c) => acc + c.totalAmount);
 
-    // Section title
     final String sectionTitle;
     if (_selectedMonth.isAll) {
       sectionTitle = _selectedStatus == null
@@ -309,8 +345,9 @@ class _ClaimHistoryScreenState extends State<ClaimHistoryScreen> {
     }
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
+        backgroundColor: Colors.transparent,
         title: const Text('Claim History'),
         actions: [
           Stack(
@@ -318,8 +355,12 @@ class _ClaimHistoryScreenState extends State<ClaimHistoryScreen> {
             children: [
               IconButton(
                 icon: Icon(
-                  _selectedStatus != null ? Icons.filter_alt_rounded : Icons.tune_rounded,
-                  color: _selectedStatus != null ? AppColors.secondaryContainer : AppColors.textPrimary,
+                  _selectedStatus != null
+                      ? Icons.filter_alt_rounded
+                      : Icons.tune_rounded,
+                  color: _selectedStatus != null
+                      ? AppColors.secondaryContainer
+                      : AppColors.textPrimary,
                 ),
                 tooltip: 'Filter Claims by Status',
                 onPressed: _showFilterBottomSheet,
@@ -332,7 +373,7 @@ class _ClaimHistoryScreenState extends State<ClaimHistoryScreen> {
                     width: 8.0,
                     height: 8.0,
                     decoration: const BoxDecoration(
-                      color: AppColors.secondaryContainer,
+                      color: AppColors.primaryContainer,
                       shape: BoxShape.circle,
                     ),
                   ),
@@ -342,25 +383,34 @@ class _ClaimHistoryScreenState extends State<ClaimHistoryScreen> {
         ],
       ),
       body: SafeArea(
+        bottom: false,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(vertical: AppDimensions.sm),
+          padding: const EdgeInsets.only(
+            top: AppDimensions.sm,
+            bottom: AppDimensions.bottomScrollClearance,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Operational Fleet Header & Quick Stats (Recalculated for filtered claims)
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: AppDimensions.screenMargin),
-                child: _buildStatsSummary(totalLiters, totalSpend, filteredClaims.length),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppDimensions.screenMargin,
+                ),
+                child: _buildStatsSummary(
+                  totalLiters,
+                  totalSpend,
+                  filteredClaims.length,
+                ),
               ),
-              const SizedBox(height: AppDimensions.md),
+              const SizedBox(height: AppDimensions.mdCompact),
 
-              // Filter & Timeframe Dynamic Month Chips (Edge-to-Edge scrolling)
               _buildMonthSelector(),
               const SizedBox(height: AppDimensions.md),
 
-              // Claims List Title & Dynamic Counter
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: AppDimensions.screenMargin),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppDimensions.screenMargin,
+                ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -375,22 +425,26 @@ class _ClaimHistoryScreenState extends State<ClaimHistoryScreen> {
                     const SizedBox(width: 8.0),
                     Text(
                       '${filteredClaims.length} ${filteredClaims.length == 1 ? "record" : "records"}',
-                      style: AppTypography.labelSm.copyWith(color: AppColors.textMuted),
+                      style: AppTypography.labelSm.copyWith(
+                        color: AppColors.textMuted,
+                      ),
                     ),
                   ],
                 ),
               ),
               const SizedBox(height: AppDimensions.sm),
 
-              // Claims List or Clean Empty State
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: AppDimensions.screenMargin),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppDimensions.screenMargin,
+                ),
                 child: filteredClaims.isNotEmpty
                     ? ListView.separated(
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),
                         itemCount: filteredClaims.length,
-                        separatorBuilder: (ctx, i) => const SizedBox(height: AppDimensions.sm),
+                        separatorBuilder: (ctx, i) =>
+                            const SizedBox(height: AppDimensions.mdCompact),
                         itemBuilder: (ctx, i) {
                           final claim = filteredClaims[i];
                           return _buildClaimItemCard(claim);
@@ -401,9 +455,10 @@ class _ClaimHistoryScreenState extends State<ClaimHistoryScreen> {
 
               const SizedBox(height: AppDimensions.lg),
 
-              // End of list audit notice
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: AppDimensions.screenMargin),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppDimensions.screenMargin,
+                ),
                 child: _buildAuditNotice(),
               ),
               const SizedBox(height: AppDimensions.xl),
@@ -415,13 +470,9 @@ class _ClaimHistoryScreenState extends State<ClaimHistoryScreen> {
   }
 
   Widget _buildStatsSummary(double totalLiters, double totalSpend, int count) {
-    return Container(
+    return ObpCard(
+      accentColor: AppColors.primaryContainer,
       padding: const EdgeInsets.all(AppDimensions.md),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(AppDimensions.radiusLg),
-        border: Border.all(color: AppColors.surfaceBorder),
-      ),
       child: Column(
         children: [
           Row(
@@ -436,8 +487,9 @@ class _ClaimHistoryScreenState extends State<ClaimHistoryScreen> {
                       '${totalLiters.toStringAsFixed(1)} L',
                       style: AppTypography.headlineLg.copyWith(
                         color: AppColors.secondaryContainer,
-                        fontWeight: FontWeight.w800,
                       ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),
@@ -455,8 +507,9 @@ class _ClaimHistoryScreenState extends State<ClaimHistoryScreen> {
                         'RM ${totalSpend.toStringAsFixed(2)}',
                         style: AppTypography.headlineLg.copyWith(
                           color: AppColors.textPrimary,
-                          fontWeight: FontWeight.w800,
                         ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ],
                   ),
@@ -464,19 +517,25 @@ class _ClaimHistoryScreenState extends State<ClaimHistoryScreen> {
               ),
             ],
           ),
-          const SizedBox(height: AppDimensions.sm),
+          const SizedBox(height: AppDimensions.mdCompact),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 6.0),
+            padding: const EdgeInsets.symmetric(
+              horizontal: 10.0,
+              vertical: 6.0,
+            ),
             decoration: BoxDecoration(
               color: AppColors.surfaceContainerLowest,
-              borderRadius: BorderRadius.circular(AppDimensions.radiusSm),
+              borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
+              border: Border.all(color: AppColors.surfaceBorder),
             ),
             child: Row(
               children: [
                 Expanded(
                   child: Text(
                     'SKDS Subsidized Diesel (Euro 5 B10)',
-                    style: AppTypography.caption.copyWith(color: AppColors.textMuted),
+                    style: AppTypography.caption.copyWith(
+                      color: AppColors.textMuted,
+                    ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -486,7 +545,7 @@ class _ClaimHistoryScreenState extends State<ClaimHistoryScreen> {
                   '$count ${count == 1 ? "Claim" : "Claims"} ${_selectedMonth.isAll ? "Total" : "in ${_selectedMonth.label}"}',
                   style: AppTypography.caption.copyWith(
                     color: AppColors.statusSuccess,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ],
@@ -499,7 +558,7 @@ class _ClaimHistoryScreenState extends State<ClaimHistoryScreen> {
 
   Widget _buildMonthSelector() {
     return SizedBox(
-      height: 38.0,
+      height: 40.0,
       child: ScrollConfiguration(
         behavior: ScrollConfiguration.of(context).copyWith(
           dragDevices: {
@@ -511,9 +570,13 @@ class _ClaimHistoryScreenState extends State<ClaimHistoryScreen> {
         ),
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
-          physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+          physics: const BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
+          ),
           primary: false,
-          padding: const EdgeInsets.symmetric(horizontal: AppDimensions.screenMargin),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppDimensions.screenMargin,
+          ),
           clipBehavior: Clip.none,
           itemCount: _monthOptions.length,
           separatorBuilder: (ctx, i) => const SizedBox(width: 8.0),
@@ -523,44 +586,78 @@ class _ClaimHistoryScreenState extends State<ClaimHistoryScreen> {
 
             return Builder(
               builder: (chipContext) {
-                return Material(
-                  color: isSelected ? AppColors.secondaryContainer : AppColors.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(9999.0),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(9999.0),
-                    onTap: () {
-                      setState(() => _selectedMonth = opt);
-                      Scrollable.ensureVisible(
-                        chipContext,
-                        duration: const Duration(milliseconds: 250),
-                        alignment: 0.5,
-                        curve: Curves.easeInOut,
-                      );
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(9999.0),
-                        border: Border.all(
-                          color: isSelected ? AppColors.secondaryContainer : AppColors.surfaceBorder,
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (isSelected) ...[
-                            const Icon(Icons.calendar_month_rounded, size: 14.0, color: Color(0xFF231B00)),
-                            const SizedBox(width: 6.0),
-                          ],
-                          Text(
-                            opt.label,
-                            style: AppTypography.labelSm.copyWith(
-                              color: isSelected ? const Color(0xFF231B00) : AppColors.textPrimary,
-                              fontWeight: FontWeight.w700,
-                            ),
+                return DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius:
+                        BorderRadius.circular(AppDimensions.radiusFull),
+                    gradient: isSelected
+                        ? AppColors.crimsonGradient
+                        : LinearGradient(
+                            colors: [
+                              Colors.white.withValues(alpha: 0.08),
+                              Colors.white.withValues(alpha: 0.04),
+                            ],
                           ),
-                        ],
+                    border: Border.all(
+                      color: isSelected
+                          ? Colors.white.withValues(alpha: 0.32)
+                          : AppColors.surfaceBorder,
+                    ),
+                    boxShadow: isSelected
+                        ? [
+                            BoxShadow(
+                              color:
+                                  AppColors.crimsonMid.withValues(alpha: 0.35),
+                              blurRadius: 12.0,
+                              offset: const Offset(0, 3),
+                            ),
+                          ]
+                        : null,
+                  ),
+                  child: Material(
+                    color: Colors.transparent,
+                    borderRadius:
+                        BorderRadius.circular(AppDimensions.radiusFull),
+                    child: InkWell(
+                      borderRadius:
+                          BorderRadius.circular(AppDimensions.radiusFull),
+                      onTap: () {
+                        setState(() => _selectedMonth = opt);
+                        Scrollable.ensureVisible(
+                          chipContext,
+                          duration: const Duration(milliseconds: 250),
+                          alignment: 0.5,
+                          curve: Curves.easeInOut,
+                        );
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14.0),
+                        child: Center(
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (isSelected) ...[
+                                const Icon(
+                                  Icons.calendar_month_rounded,
+                                  size: 14.0,
+                                  color: Colors.white,
+                                ),
+                                const SizedBox(width: 6.0),
+                              ],
+                              Text(
+                                opt.label,
+                                style: AppTypography.labelSm.copyWith(
+                                  color: isSelected
+                                      ? Colors.white
+                                      : AppColors.textSecondary,
+                                  fontWeight: isSelected
+                                      ? FontWeight.w700
+                                      : FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -574,35 +671,41 @@ class _ClaimHistoryScreenState extends State<ClaimHistoryScreen> {
   }
 
   Widget _buildEmptyState() {
-    final monthText = _selectedMonth.isAll ? 'all recorded history' : _selectedMonth.label;
+    final monthText =
+        _selectedMonth.isAll ? 'all recorded history' : _selectedMonth.label;
     final filterDesc = _selectedStatus == null
         ? 'No fuel claims found for $monthText.'
         : 'No ${_selectedStatus!.label.toLowerCase()} claims found for $monthText.';
 
     return ObpCard(
-      padding: const EdgeInsets.symmetric(horizontal: AppDimensions.lg, vertical: AppDimensions.xl),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppDimensions.lg,
+        vertical: AppDimensions.xl,
+      ),
       child: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 60.0,
-              height: 60.0,
+              width: 56.0,
+              height: 56.0,
               decoration: BoxDecoration(
-                color: AppColors.surfaceContainerHigh,
+                color: AppColors.surfaceContainerLow,
                 shape: BoxShape.circle,
                 border: Border.all(color: AppColors.surfaceBorder),
               ),
               child: const Icon(
                 Icons.receipt_long_outlined,
-                size: 30.0,
+                size: 26.0,
                 color: AppColors.textMuted,
               ),
             ),
             const SizedBox(height: AppDimensions.md),
             Text(
               'No Fuel Claims Found',
-              style: AppTypography.headlineMd.copyWith(color: AppColors.textPrimary),
+              style: AppTypography.headlineMd.copyWith(
+                color: AppColors.textPrimary,
+              ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 6.0),
@@ -615,14 +718,18 @@ class _ClaimHistoryScreenState extends State<ClaimHistoryScreen> {
               const SizedBox(height: AppDimensions.md),
               OutlinedButton.icon(
                 icon: const Icon(Icons.clear_all_rounded, size: 16.0),
-                label: const Text('Reset All Filters'),
+                label: const Text(
+                  'Reset All Filters',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AppColors.secondaryContainer,
                   side: const BorderSide(color: AppColors.surfaceBorder),
                 ),
                 onPressed: () {
                   setState(() {
-                    _selectedMonth = _monthOptions[0]; // Reset to "All"
+                    _selectedMonth = _monthOptions[0];
                     _selectedStatus = null;
                   });
                 },
@@ -637,83 +744,152 @@ class _ClaimHistoryScreenState extends State<ClaimHistoryScreen> {
   Widget _buildClaimItemCard(FuelClaimModel claim) {
     return ObpCard(
       onTap: () => _showClaimDetailsDialog(claim),
+      border: Border.all(
+        color: claim.isAnomaly
+            ? AppColors.statusErrorBorder
+            : AppColors.surfaceBorder,
+        width: 1.0,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: Text(
-                  claim.stationName,
-                  style: AppTypography.labelMd,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      claim.stationName,
+                      style: AppTypography.labelMd,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 2.0),
+                    Text(
+                      '${claim.claimId} • ${claim.formattedDate}',
+                      style: AppTypography.caption.copyWith(
+                        color: AppColors.textMuted,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(width: 8.0),
-              ObpStatusBadge.fromClaimStatus(claim.status),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  ObpStatusBadge.fromClaimStatus(claim.status),
+                  if (claim.isAnomaly) ...[
+                    const SizedBox(height: 4.0),
+                    ObpStatusBadge.anomaly(label: 'Anomaly Flagged'),
+                  ],
+                ],
+              ),
             ],
           ),
-          const SizedBox(height: 4.0),
-          Text(
-            claim.formattedDate,
-            style: AppTypography.caption.copyWith(color: AppColors.textMuted),
-          ),
-          const SizedBox(height: AppDimensions.sm),
+          const SizedBox(height: AppDimensions.mdCompact),
           Container(
             padding: const EdgeInsets.all(10.0),
             decoration: BoxDecoration(
               color: AppColors.surfaceContainerLowest,
               borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
+              border: Border.all(color: AppColors.surfaceBorder),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('Volume Pumped', style: AppTypography.caption),
-                    Text(
-                      '${claim.liters.toStringAsFixed(1)} L',
-                      style: AppTypography.labelMd.copyWith(color: AppColors.secondaryContainer),
-                    ),
-                  ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Volume', style: AppTypography.caption),
+                      const SizedBox(height: 2.0),
+                      Text(
+                        '${claim.liters.toStringAsFixed(1)} L',
+                        style: AppTypography.monoNumeric.copyWith(
+                          color: AppColors.secondaryContainer,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
                 ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('Total (Subsidized)', style: AppTypography.caption),
-                    Text(
-                      'RM ${claim.totalAmount.toStringAsFixed(2)}',
-                      style: AppTypography.labelMd,
-                    ),
-                  ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Subsidized', style: AppTypography.caption),
+                      const SizedBox(height: 2.0),
+                      Text(
+                        'RM ${claim.totalAmount.toStringAsFixed(2)}',
+                        style: AppTypography.monoNumeric.copyWith(
+                          color: AppColors.textPrimary,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
                 ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('Odometer', style: AppTypography.caption),
-                    Text(
-                      '${claim.odometerKm} KM',
-                      style: AppTypography.labelMd,
-                    ),
-                  ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      const Text('Odometer', style: AppTypography.caption),
+                      const SizedBox(height: 2.0),
+                      Text(
+                        '${claim.odometerKm} KM',
+                        style: AppTypography.monoNumeric.copyWith(
+                          color: AppColors.textPrimary,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 6.0),
+          const SizedBox(height: 8.0),
           Row(
             children: [
-              const Icon(Icons.verified_rounded, size: 12.0, color: AppColors.statusSuccess),
-              const SizedBox(width: 4.0),
-              Text(
-                'GPS Geofence Match • Receipt Uploaded',
-                style: AppTypography.caption.copyWith(color: AppColors.textHint, fontSize: 10.0),
+              Icon(
+                claim.locationVerified
+                    ? Icons.verified_rounded
+                    : Icons.location_off_rounded,
+                size: 13.0,
+                color: claim.locationVerified
+                    ? AppColors.statusSuccess
+                    : AppColors.statusWarning,
               ),
-              const Spacer(),
-              const Icon(Icons.chevron_right_rounded, size: 16.0, color: AppColors.textMuted),
+              const SizedBox(width: 4.0),
+              Expanded(
+                child: Text(
+                  claim.isAnomaly && claim.anomalyReason != null
+                      ? claim.anomalyReason!
+                      : '${claim.locationVerified ? "GPS Geofence Match" : "Unverified GPS"} • Receipt Attached${claim.kmPerLitre != null ? " • ${claim.kmPerLitre!.toStringAsFixed(1)} KM/L" : ""}',
+                  style: AppTypography.caption.copyWith(
+                    color: claim.isAnomaly
+                        ? AppColors.statusError
+                        : AppColors.textMuted,
+                    fontSize: 11.0,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 4.0),
+              const Icon(
+                Icons.chevron_right_rounded,
+                size: 16.0,
+                color: AppColors.textMuted,
+              ),
             ],
           ),
         ],
@@ -733,7 +909,15 @@ class _ClaimHistoryScreenState extends State<ClaimHistoryScreen> {
         title: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(claim.claimId, style: AppTypography.headlineMd),
+            Expanded(
+              child: Text(
+                claim.claimId,
+                style: AppTypography.headlineMd,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(width: 8.0),
             ObpStatusBadge.fromClaimStatus(claim.status),
           ],
         ),
@@ -742,42 +926,108 @@ class _ClaimHistoryScreenState extends State<ClaimHistoryScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (claim.isAnomaly) ...[
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: 12.0),
+                  padding: const EdgeInsets.all(10.0),
+                  decoration: BoxDecoration(
+                    color: AppColors.statusErrorBg,
+                    borderRadius:
+                        BorderRadius.circular(AppDimensions.radiusMd),
+                    border: Border.all(color: AppColors.statusErrorBorder),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ObpStatusBadge.anomaly(label: 'Anomaly Flagged'),
+                      if (claim.anomalyReason != null) ...[
+                        const SizedBox(height: 6.0),
+                        Text(
+                          claim.anomalyReason!,
+                          style: AppTypography.caption.copyWith(
+                            color: AppColors.statusError,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
               Text('Station: ${claim.stationName}', style: AppTypography.bodyMd),
               const SizedBox(height: 4.0),
-              Text('Date: ${claim.formattedDate}', style: AppTypography.bodySm),
+              Text('Timestamp: ${claim.formattedDate}', style: AppTypography.bodySm),
               const SizedBox(height: 4.0),
-              Text('Assigned Lorry: ${claim.vehiclePlate}', style: AppTypography.bodySm),
+              Text(
+                'Assigned Lorry: ${claim.vehiclePlate}',
+                style: AppTypography.bodySm,
+              ),
               const Divider(height: 24.0, color: AppColors.divider),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   const Text('Volume Pumped:', style: AppTypography.bodySm),
-                  Text('${claim.liters.toStringAsFixed(1)} L @ RM${claim.ratePerLiter.toStringAsFixed(2)}', style: AppTypography.labelMd),
+                  Text(
+                    '${claim.liters.toStringAsFixed(1)} L @ RM${claim.ratePerLiter.toStringAsFixed(2)}',
+                    style: AppTypography.monoNumeric,
+                  ),
                 ],
               ),
-              const SizedBox(height: 4.0),
+              const SizedBox(height: 6.0),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   const Text('Total Subsidy:', style: AppTypography.bodySm),
-                  Text('RM ${claim.totalAmount.toStringAsFixed(2)}', style: AppTypography.headlineMd.copyWith(color: AppColors.secondaryContainer)),
+                  Text(
+                    'RM ${claim.totalAmount.toStringAsFixed(2)}',
+                    style: AppTypography.headlineMd.copyWith(
+                      color: AppColors.secondaryContainer,
+                    ),
+                  ),
                 ],
               ),
-              const SizedBox(height: 4.0),
+              const SizedBox(height: 6.0),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   const Text('Odometer Verified:', style: AppTypography.bodySm),
-                  Text('${claim.odometerKm} KM', style: AppTypography.labelMd),
+                  Text(
+                    '${claim.odometerKm} KM',
+                    style: AppTypography.monoNumeric,
+                  ),
                 ],
               ),
-              if (claim.gpsAddress != null) ...[
-                const SizedBox(height: 4.0),
-                Text('GPS: ${claim.gpsAddress}', style: AppTypography.caption.copyWith(color: AppColors.textMuted)),
+              if (claim.kmPerLitre != null) ...[
+                const SizedBox(height: 6.0),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('Efficiency Ratio:', style: AppTypography.bodySm),
+                    Text(
+                      '${claim.kmPerLitre!.toStringAsFixed(2)} KM/L',
+                      style: AppTypography.monoNumeric,
+                    ),
+                  ],
+                ),
               ],
-              if (claim.managerFeedback != null && claim.managerFeedback!.isNotEmpty) ...[
+              if (claim.gpsAddress != null) ...[
+                const SizedBox(height: 8.0),
+                Text(
+                  'GPS: ${claim.gpsAddress}',
+                  style: AppTypography.caption.copyWith(
+                    color: AppColors.textMuted,
+                  ),
+                ),
+              ],
+              if (claim.managerFeedback != null &&
+                  claim.managerFeedback!.isNotEmpty) ...[
                 const Divider(height: 24.0, color: AppColors.divider),
-                Text('Manager Feedback:', style: AppTypography.labelSm.copyWith(color: AppColors.secondaryContainer)),
+                Text(
+                  'Manager Feedback:',
+                  style: AppTypography.labelSm.copyWith(
+                    color: AppColors.secondaryContainer,
+                  ),
+                ),
                 const SizedBox(height: 2.0),
                 Text(claim.managerFeedback!, style: AppTypography.bodySm),
               ],
@@ -799,11 +1049,19 @@ class _ClaimHistoryScreenState extends State<ClaimHistoryScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(Icons.cloud_done_outlined, size: 14.0, color: AppColors.textHint),
+          const Icon(
+            Icons.cloud_done_outlined,
+            size: 14.0,
+            color: AppColors.textHint,
+          ),
           const SizedBox(width: 6.0),
-          Text(
-            'All claims cryptographically synced with Firebase Cloud.',
-            style: AppTypography.caption.copyWith(color: AppColors.textHint),
+          Flexible(
+            child: Text(
+              'All claims cryptographically synced with Firebase Cloud.',
+              style: AppTypography.caption.copyWith(color: AppColors.textHint),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
         ],
       ),

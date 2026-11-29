@@ -10,6 +10,8 @@ enum ObpButtonVariant {
   outline,
 }
 
+/// Crimson Liquid Glass button with rich gradient (#F43F5E -> #E11D48 -> #BE123C),
+/// subtle red outer glow shadow, minimum 52px height, and single-line ellipsis safety.
 class ObpButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
@@ -32,75 +34,93 @@ class ObpButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Color bg;
-    Color fg;
-    BorderSide border = BorderSide.none;
-
-    switch (variant) {
-      case ObpButtonVariant.primary:
-        bg = AppColors.primaryContainer;
-        fg = Colors.white;
-        break;
-      case ObpButtonVariant.secondary:
-        bg = AppColors.surfaceContainerHigh;
-        fg = AppColors.textPrimary;
-        border = const BorderSide(color: AppColors.surfaceBorder, width: 1.0);
-        break;
-      case ObpButtonVariant.accent:
-        bg = AppColors.secondaryContainer;
-        fg = const Color(0xFF231B00);
-        break;
-      case ObpButtonVariant.outline:
-        bg = Colors.transparent;
-        fg = AppColors.textPrimary;
-        border = const BorderSide(color: AppColors.surfaceBorder, width: 1.2);
-        break;
-    }
-
     final isInteractive = onPressed != null && !isLoading;
+    final bool isCrimsonPrimary =
+        variant == ObpButtonVariant.primary || variant == ObpButtonVariant.accent;
+
+    const Color fg = Colors.white;
+    final BorderRadius radius = BorderRadius.circular(AppDimensions.radiusMd);
 
     return SizedBox(
-      height: height,
+      height: height ?? AppDimensions.buttonHeight,
       width: width ?? double.infinity,
-      child: Material(
-        color: isInteractive ? bg : bg.withValues(alpha: 0.5),
-        borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
-        child: InkWell(
-          onTap: isInteractive ? onPressed : null,
-          borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
-          child: Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
-              border: Border.fromBorderSide(border),
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 16.0),
-            alignment: Alignment.center,
-            child: isLoading
-                ? SizedBox(
-                    width: 22.0,
-                    height: 22.0,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.5,
-                      valueColor: AlwaysStoppedAnimation<Color>(fg),
-                    ),
-                  )
-                : Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (icon != null) ...[
-                        Icon(icon, size: 20.0, color: fg),
-                        const SizedBox(width: 8.0),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          gradient: isCrimsonPrimary
+              ? (isInteractive
+                  ? AppColors.crimsonGradient
+                  : LinearGradient(
+                      colors: [
+                        AppColors.crimsonStart.withValues(alpha: 0.4),
+                        AppColors.crimsonEnd.withValues(alpha: 0.4),
                       ],
-                      Text(
-                        label,
-                        style: AppTypography.labelLg.copyWith(
-                          color: fg,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
+                    ))
+              : LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Colors.white.withValues(alpha: 0.10),
+                    Colors.white.withValues(alpha: 0.04),
+                  ],
+                ),
+          border: Border.all(
+            color: isCrimsonPrimary
+                ? Colors.white.withValues(alpha: 0.28)
+                : Colors.white.withValues(alpha: 0.18),
+            width: 1.0,
+          ),
+          boxShadow: isCrimsonPrimary && isInteractive
+              ? [
+                  BoxShadow(
+                    color: AppColors.crimsonMid.withValues(alpha: 0.38),
+                    blurRadius: 18.0,
+                    offset: const Offset(0, 6),
                   ),
+                ]
+              : null,
+        ),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: radius,
+          child: InkWell(
+            onTap: isInteractive ? onPressed : null,
+            borderRadius: radius,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppDimensions.md),
+              child: Center(
+                child: isLoading
+                    ? const SizedBox(
+                        width: 20.0,
+                        height: 20.0,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.2,
+                          valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                        ),
+                      )
+                    : Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (icon != null) ...[
+                            Icon(icon, size: 19.0, color: fg),
+                            const SizedBox(width: 8.0),
+                          ],
+                          Flexible(
+                            child: Text(
+                              label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTypography.labelLg.copyWith(
+                                color: fg,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
+            ),
           ),
         ),
       ),

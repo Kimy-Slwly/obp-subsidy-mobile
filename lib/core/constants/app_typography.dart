@@ -1,87 +1,156 @@
 import 'package:flutter/material.dart';
 import 'app_colors.dart';
 
+/// Mobile Grotesk (Manrope) & Tabular Monospace typography system from DESIGN.md.
+/// Enforces Semibold (600) headings/labels and FontFeature.tabularFigures() for all numeric data.
 abstract final class AppTypography {
+  static const String fontFamily = 'Manrope';
+  static const List<String> fontFamilyFallback = [
+    'Inter',
+    'Roboto',
+    'sans-serif',
+  ];
+
+  static const String monoFamily = 'monospace';
+  static const List<String> monoFamilyFallback = [
+    'Consolas',
+    'RobotoMono',
+    'monospace',
+  ];
+
+  static const List<FontFeature> tabularFigures = [
+    FontFeature.tabularFigures(),
+  ];
+
   static const TextStyle numericDisplay = TextStyle(
-    fontSize: 36.0,
-    height: 44.0 / 36.0,
-    letterSpacing: 0.02,
-    fontWeight: FontWeight.w800,
+    fontFamily: fontFamily,
+    fontFamilyFallback: fontFamilyFallback,
+    fontSize: 34.0,
+    height: 40.0 / 34.0,
+    letterSpacing: 0.0,
+    fontWeight: FontWeight.w600,
     color: AppColors.textPrimary,
+    fontFeatures: tabularFigures,
+  );
+
+  static const TextStyle monoNumeric = TextStyle(
+    fontFamily: monoFamily,
+    fontFamilyFallback: monoFamilyFallback,
+    fontSize: 13.0,
+    height: 18.0 / 13.0,
+    letterSpacing: 0.0,
+    fontWeight: FontWeight.w600,
+    color: AppColors.textPrimary,
+    fontFeatures: tabularFigures,
   );
 
   static const TextStyle headlineXl = TextStyle(
-    fontSize: 32.0,
-    height: 40.0 / 32.0,
-    letterSpacing: -0.02,
-    fontWeight: FontWeight.w700,
+    fontFamily: fontFamily,
+    fontFamilyFallback: fontFamilyFallback,
+    fontSize: 28.0,
+    height: 36.0 / 28.0,
+    letterSpacing: 0.0,
+    fontWeight: FontWeight.w600,
     color: AppColors.textPrimary,
+    fontFeatures: tabularFigures,
   );
 
   static const TextStyle headlineLg = TextStyle(
-    fontSize: 24.0,
-    height: 32.0 / 24.0,
-    letterSpacing: -0.01,
-    fontWeight: FontWeight.w700,
+    fontFamily: fontFamily,
+    fontFamilyFallback: fontFamilyFallback,
+    fontSize: 22.0,
+    height: 30.0 / 22.0,
+    letterSpacing: 0.0,
+    fontWeight: FontWeight.w600,
     color: AppColors.textPrimary,
+    fontFeatures: tabularFigures,
   );
 
   static const TextStyle headlineMd = TextStyle(
-    fontSize: 20.0,
-    height: 28.0 / 20.0,
+    fontFamily: fontFamily,
+    fontFamilyFallback: fontFamilyFallback,
+    fontSize: 18.0,
+    height: 24.0 / 18.0,
+    letterSpacing: 0.0,
     fontWeight: FontWeight.w600,
     color: AppColors.textPrimary,
+    fontFeatures: tabularFigures,
   );
 
   static const TextStyle labelLg = TextStyle(
-    fontSize: 16.0,
-    height: 22.0 / 16.0,
-    letterSpacing: 0.01,
+    fontFamily: fontFamily,
+    fontFamilyFallback: fontFamilyFallback,
+    fontSize: 15.0,
+    height: 20.0 / 15.0,
+    letterSpacing: 0.0,
     fontWeight: FontWeight.w600,
     color: AppColors.textPrimary,
+    fontFeatures: tabularFigures,
   );
 
   static const TextStyle labelMd = TextStyle(
+    fontFamily: fontFamily,
+    fontFamilyFallback: fontFamilyFallback,
     fontSize: 14.0,
     height: 18.0 / 14.0,
-    letterSpacing: 0.02,
+    letterSpacing: 0.0,
     fontWeight: FontWeight.w600,
     color: AppColors.textPrimary,
+    fontFeatures: tabularFigures,
   );
 
   static const TextStyle labelSm = TextStyle(
+    fontFamily: fontFamily,
+    fontFamilyFallback: fontFamilyFallback,
     fontSize: 12.0,
     height: 16.0 / 12.0,
-    letterSpacing: 0.04,
-    fontWeight: FontWeight.w500,
+    letterSpacing: 0.0,
+    fontWeight: FontWeight.w600,
     color: AppColors.textMuted,
+    fontFeatures: tabularFigures,
   );
 
   static const TextStyle bodyLg = TextStyle(
-    fontSize: 18.0,
-    height: 26.0 / 18.0,
+    fontFamily: fontFamily,
+    fontFamilyFallback: fontFamilyFallback,
+    fontSize: 16.0,
+    height: 24.0 / 16.0,
+    letterSpacing: 0.0,
     fontWeight: FontWeight.w500,
     color: AppColors.textSecondary,
+    fontFeatures: tabularFigures,
   );
 
   static const TextStyle bodyMd = TextStyle(
-    fontSize: 16.0,
-    height: 24.0 / 16.0,
+    fontFamily: fontFamily,
+    fontFamilyFallback: fontFamilyFallback,
+    fontSize: 14.0,
+    height: 20.0 / 14.0,
+    letterSpacing: 0.0,
     fontWeight: FontWeight.w400,
     color: AppColors.textSecondary,
+    fontFeatures: tabularFigures,
   );
 
   static const TextStyle bodySm = TextStyle(
-    fontSize: 14.0,
-    height: 20.0 / 14.0,
+    fontFamily: fontFamily,
+    fontFamilyFallback: fontFamilyFallback,
+    fontSize: 13.0,
+    height: 18.0 / 13.0,
+    letterSpacing: 0.0,
     fontWeight: FontWeight.w400,
     color: AppColors.textMuted,
+    fontFeatures: tabularFigures,
   );
 
   static const TextStyle caption = TextStyle(
-    fontSize: 11.0,
-    height: 14.0 / 11.0,
-    fontWeight: FontWeight.w400,
+    fontFamily: fontFamily,
+    fontFamilyFallback: fontFamilyFallback,
+    fontSize: 11.5,
+    height: 16.0 / 11.5,
+    letterSpacing: 0.0,
+    fontWeight: FontWeight.w500,
     color: AppColors.textHint,
+    fontFeatures: tabularFigures,
   );
 }

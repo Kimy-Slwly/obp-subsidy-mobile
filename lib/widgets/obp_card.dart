@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import '../core/constants/app_colors.dart';
 import '../core/constants/app_dimensions.dart';
+import 'glass_card.dart';
 
+/// Delegates all card containers to the Liquid Glass (`GlassCard`) system with 20px radius
+/// and specular rim highlights.
 class ObpCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -10,6 +13,7 @@ class ObpCard extends StatelessWidget {
   final VoidCallback? onTap;
   final BorderRadius? borderRadius;
   final Border? border;
+  final bool enableBlur;
 
   const ObpCard({
     super.key,
@@ -20,58 +24,24 @@ class ObpCard extends StatelessWidget {
     this.onTap,
     this.borderRadius,
     this.border,
+    this.enableBlur = true,
   });
 
   @override
   Widget build(BuildContext context) {
-    final radius = borderRadius ?? BorderRadius.circular(AppDimensions.radiusLg);
-
-    Widget content = Container(
-      decoration: BoxDecoration(
-        color: backgroundColor,
-        borderRadius: radius,
-        border: border ?? Border.all(color: AppColors.surfaceBorder, width: 1.0),
-      ),
-      child: ClipRRect(
-        borderRadius: radius,
-        child: Stack(
-          children: [
-            if (accentColor != null)
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: 3.5,
-                child: Container(color: accentColor),
-              ),
-            Padding(
-              padding: accentColor != null
-                  ? EdgeInsets.only(
-                      top: (padding as EdgeInsets).top + 2.0,
-                      bottom: (padding as EdgeInsets).bottom,
-                      left: (padding as EdgeInsets).left,
-                      right: (padding as EdgeInsets).right,
-                    )
-                  : padding,
-              child: child,
-            ),
-          ],
-        ),
-      ),
-    );
-
-    if (onTap != null) {
-      return Material(
-        color: Colors.transparent,
-        borderRadius: radius,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: radius,
-          child: content,
-        ),
-      );
+    Color? borderColor;
+    if (border != null && border!.top.color != AppColors.surfaceBorder) {
+      borderColor = border!.top.color;
     }
 
-    return content;
+    return GlassCard(
+      padding: padding,
+      accentColor: accentColor,
+      onTap: onTap,
+      borderRadius: borderRadius,
+      borderColor: borderColor,
+      enableBlur: enableBlur,
+      child: child,
+    );
   }
 }

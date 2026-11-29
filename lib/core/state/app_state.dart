@@ -167,7 +167,7 @@ class AppState extends ChangeNotifier {
     bool isAnomaly = false,
     String? anomalyReason,
   }) async {
-    final claim = await _claimService.submitClaim(
+    await _claimService.submitClaim(
       driverId: _user.uid,
       driverName: _user.displayName,
       vehicleId: _assignedVehicle.id,

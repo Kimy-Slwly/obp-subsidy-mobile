@@ -3,29 +3,54 @@ import '../constants/app_colors.dart';
 import '../constants/app_dimensions.dart';
 import '../constants/app_typography.dart';
 
+/// Centralized Abyss Blue & Mobile Grotesk ThemeData configured from DESIGN.md.
 abstract final class AppTheme {
   static ThemeData get darkTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
       scaffoldBackgroundColor: AppColors.background,
+      fontFamily: AppTypography.fontFamily,
+      fontFamilyFallback: AppTypography.fontFamilyFallback,
       colorScheme: const ColorScheme.dark(
         primary: AppColors.primaryContainer,
         onPrimary: AppColors.onPrimaryContainer,
         primaryContainer: AppColors.primaryContainer,
+        onPrimaryContainer: AppColors.onPrimaryContainer,
         secondary: AppColors.secondaryContainer,
         onSecondary: AppColors.onSecondaryContainer,
         secondaryContainer: AppColors.secondaryContainer,
+        onSecondaryContainer: AppColors.onSecondaryContainer,
         tertiary: AppColors.tertiary,
         onTertiary: AppColors.onTertiary,
         error: AppColors.statusError,
-        surface: AppColors.surfaceContainer,
+        surface: AppColors.surfaceCard,
         onSurface: AppColors.textPrimary,
         outline: AppColors.surfaceBorder,
       ),
-      fontFamily: 'Inter',
+      textSelectionTheme: const TextSelectionThemeData(
+        cursorColor: AppColors.primary,
+        selectionColor: AppColors.surfaceCard,
+        selectionHandleColor: AppColors.primaryContainer,
+      ),
+      textTheme: const TextTheme(
+        displayLarge: AppTypography.numericDisplay,
+        headlineLarge: AppTypography.headlineXl,
+        headlineMedium: AppTypography.headlineLg,
+        headlineSmall: AppTypography.headlineMd,
+        titleLarge: AppTypography.headlineMd,
+        titleMedium: AppTypography.labelLg,
+        titleSmall: AppTypography.labelMd,
+        bodyLarge: AppTypography.bodyLg,
+        bodyMedium: AppTypography.bodyMd,
+        bodySmall: AppTypography.bodySm,
+        labelLarge: AppTypography.labelLg,
+        labelMedium: AppTypography.labelMd,
+        labelSmall: AppTypography.labelSm,
+      ),
       appBarTheme: const AppBarTheme(
-        backgroundColor: Colors.transparent,
+        backgroundColor: AppColors.background,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
@@ -34,6 +59,7 @@ abstract final class AppTheme {
       ),
       cardTheme: CardThemeData(
         color: AppColors.surfaceCard,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppDimensions.radiusLg),
@@ -44,19 +70,26 @@ abstract final class AppTheme {
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColors.primaryContainer,
-          foregroundColor: Colors.white,
+          foregroundColor: AppColors.onPrimaryContainer,
+          disabledBackgroundColor: AppColors.surfaceContainerHigh,
+          disabledForegroundColor: AppColors.textHint,
           minimumSize: const Size.fromHeight(AppDimensions.buttonHeight),
+          padding: const EdgeInsets.symmetric(horizontal: AppDimensions.md),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
+            side: const BorderSide(color: AppColors.surfaceBorder, width: 1.0),
           ),
           textStyle: AppTypography.labelLg,
-          elevation: 2,
+          elevation: 0,
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
+          backgroundColor: AppColors.surfaceContainerLow,
           foregroundColor: AppColors.textPrimary,
-          minimumSize: const Size.fromHeight(AppDimensions.buttonHeight),
+          disabledForegroundColor: AppColors.textHint,
+          minimumSize: const Size.fromHeight(AppDimensions.buttonHeightCompact),
+          padding: const EdgeInsets.symmetric(horizontal: AppDimensions.md),
           side: const BorderSide(color: AppColors.surfaceBorder, width: 1.0),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
@@ -67,26 +100,31 @@ abstract final class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: AppColors.surfaceContainerLowest,
-        hintStyle: AppTypography.bodyMd.copyWith(color: AppColors.textMuted),
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16.0, vertical: 14.0),
+        hintStyle: AppTypography.bodyMd.copyWith(color: AppColors.textHint),
+        errorStyle: AppTypography.caption.copyWith(color: AppColors.statusError),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: AppDimensions.md,
+          vertical: 14.0,
+        ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
-          borderSide: BorderSide.none,
+          borderSide: const BorderSide(color: AppColors.surfaceBorder, width: 1.0),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
-          borderSide: BorderSide.none,
+          borderSide: const BorderSide(color: AppColors.surfaceBorder, width: 1.0),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
-          borderSide:
-              const BorderSide(color: AppColors.primaryContainer, width: 1.5),
+          borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
-          borderSide:
-              const BorderSide(color: AppColors.statusError, width: 1.5),
+          borderSide: const BorderSide(color: AppColors.statusError, width: 1.2),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
+          borderSide: const BorderSide(color: AppColors.statusError, width: 1.5),
         ),
       ),
       dividerTheme: const DividerThemeData(
@@ -94,13 +132,21 @@ abstract final class AppTheme {
         thickness: 1.0,
         space: 1.0,
       ),
+      chipTheme: ChipThemeData(
+        backgroundColor: AppColors.surfaceContainerLow,
+        selectedColor: AppColors.primaryContainer,
+        side: const BorderSide(color: AppColors.surfaceBorder, width: 1.0),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppDimensions.radiusSm),
+        ),
+        labelStyle: AppTypography.labelSm.copyWith(color: AppColors.textPrimary),
+      ),
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: AppColors.surfaceContainerHigh,
-        contentTextStyle:
-            AppTypography.bodyMd.copyWith(color: AppColors.textPrimary),
+        backgroundColor: AppColors.surfaceCard,
+        contentTextStyle: AppTypography.bodyMd.copyWith(color: AppColors.textPrimary),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
-          side: const BorderSide(color: AppColors.surfaceBorder),
+          side: const BorderSide(color: AppColors.surfaceBorder, width: 1.0),
         ),
         behavior: SnackBarBehavior.floating,
       ),
