@@ -7,6 +7,7 @@ import '../../models/notification_model.dart';
 import '../../models/quota_model.dart';
 import '../../models/user_model.dart';
 import '../../models/vehicle_model.dart';
+import '../localization/language_controller.dart';
 import '../../services/auth_service.dart';
 import '../../services/fuel_claim_service.dart';
 import '../../services/notification_service.dart';
@@ -31,7 +32,9 @@ class AppState extends ChangeNotifier {
   UserModel _user = UserModel.empty;
   VehicleModel _assignedVehicle = VehicleModel.empty;
   QuotaModel _quota = QuotaModel.empty();
-  DriverPreferences _preferences = const DriverPreferences();
+  DriverPreferences _preferences = DriverPreferences(
+    language: LanguageController.instance.shortLabel,
+  );
 
   List<FuelClaimModel> _claims = const [];
   List<NotificationModel> _notifications = const [];
@@ -268,8 +271,11 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setLanguage(String lang) {
-    _preferences = _preferences.copyWith(language: lang);
+  Future<void> setLanguage(String lang) async {
+    await LanguageController.instance.setLanguage(lang);
+    _preferences = _preferences.copyWith(
+      language: LanguageController.instance.shortLabel,
+    );
     notifyListeners();
   }
 

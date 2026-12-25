@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
 import '../../core/constants/app_typography.dart';
+import '../../core/localization/language_controller.dart';
 import '../../core/state/app_state.dart';
 import '../../models/quota_model.dart';
 import '../../models/vehicle_model.dart';
@@ -41,11 +42,10 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
   bool _isRefreshingGps = false;
   LocationVerificationResult? _locationResult;
   bool _locationVerified = false;
-  String _stationName = 'Location Not Verified';
+  String? _stationName;
   double? _gpsLat;
   double? _gpsLng;
-  String _gpsAddress =
-      'Tap "Refresh GPS Location" to verify nearby Shell station';
+  String? _gpsAddress;
 
   // Step 3: Pumped Diesel Litres
   final TextEditingController _litersController = TextEditingController();
@@ -76,10 +76,8 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
     // Strict security check: In release builds, only live camera is allowed
     if (!kDebugMode && source != ImageSource.camera) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Security Notice: Only live camera capture is permitted for odometer verification.',
-          ),
+        SnackBar(
+          content: Text(tr('security_live_camera_only')),
           backgroundColor: AppColors.statusError,
         ),
       );
@@ -129,17 +127,17 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
               color: AppColors.statusError,
               size: 40.0,
             ),
-            title: const Text(
-              'Duplicate Photo Rejected',
+            title: Text(
+              ctx.tr('duplicate_photo_title'),
               style: AppTypography.headlineMd,
             ),
-            content: const Text(
-              'Anti-spoofing alert: This exact photo hash already exists in Firestore fuelClaims. Please capture a live photo of the current dashboard odometer.',
+            content: Text(
+              ctx.tr('duplicate_photo_body'),
               style: AppTypography.bodyMd,
             ),
             actions: [
               ObpButton(
-                label: 'Understood',
+                label: ctx.tr('understood'),
                 onPressed: () => Navigator.of(ctx).pop(),
               ),
             ],
@@ -177,10 +175,8 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
           _odometerController.text = ocrResult.mileageKm.toString();
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Photo watermarked & compressed. Please verify or enter the odometer digits below.',
-              ),
+            SnackBar(
+              content: Text(tr('photo_watermarked_manual_verify')),
             ),
           );
         }
@@ -188,7 +184,11 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Camera capture error: $e')),
+        SnackBar(
+          content: Text(
+            tr('camera_capture_error', params: {'error': '$e'}),
+          ),
+        ),
       );
     } finally {
       if (mounted) {
@@ -220,8 +220,17 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
           SnackBar(
             content: Text(
               res.isInsideGeofence
-                  ? 'Geofence Match: ${res.stationName} (${res.distanceMeters.toStringAsFixed(0)}m away)'
-                  : 'Unverified GPS: Outside 250m Shell station perimeter (${res.address})',
+                  ? tr(
+                      'gps_match_snack',
+                      params: {
+                        'station': res.stationName,
+                        'meters': res.distanceMeters.toStringAsFixed(0),
+                      },
+                    )
+                  : tr(
+                      'gps_unverified_snack',
+                      params: {'address': res.address},
+                    ),
             ),
             backgroundColor: res.isInsideGeofence
                 ? AppColors.statusSuccess
@@ -232,8 +241,7 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              res.statusMessage ??
-                  'GPS lock unavailable. Please check location permissions.',
+              res.statusMessage ?? tr('gps_unavailable_snack'),
             ),
             backgroundColor: AppColors.statusWarning,
           ),
@@ -244,7 +252,7 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('GPS verification error: $e'),
+          content: Text(tr('gps_error_snack', params: {'error': '$e'})),
           backgroundColor: AppColors.statusError,
         ),
       );
@@ -260,10 +268,8 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
         _receiptPhotoBase64!.isEmpty ||
         _imageHash == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Please capture a live dashboard odometer photo before submitting.',
-          ),
+        SnackBar(
+          content: Text(tr('err_capture_photo_first')),
           backgroundColor: AppColors.statusWarning,
         ),
       );
@@ -275,7 +281,7 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
     );
     if (ocrMileage == null || ocrMileage <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter a valid odometer reading.')),
+        SnackBar(content: Text(tr('err_invalid_odo'))),
       );
       return;
     }
@@ -284,8 +290,8 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
         double.tryParse(_litersController.text.trim()) ?? 0.0;
     if (dieselLitres <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter valid pumped diesel litres (> 0 L).'),
+        SnackBar(
+          content: Text(tr('err_invalid_litres')),
         ),
       );
       return;
@@ -307,17 +313,23 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
             color: AppColors.statusError,
             size: 40.0,
           ),
-          title: const Text(
-            'Quota Limit Exceeded',
+          title: Text(
+            ctx.tr('quota_exceeded_title'),
             style: AppTypography.headlineMd,
           ),
           content: Text(
-            'Requested volume (${dieselLitres.toStringAsFixed(1)} L) exceeds your vehicle\'s remaining monthly SKDS quota of ${liveVehicle.remainingQuota.toStringAsFixed(1)} L.',
+            ctx.tr(
+              'quota_exceeded_body',
+              params: {
+                'req': dieselLitres.toStringAsFixed(1),
+                'rem': liveVehicle.remainingQuota.toStringAsFixed(1),
+              },
+            ),
             style: AppTypography.bodyMd,
           ),
           actions: [
             ObpButton(
-              label: 'Adjust Litres',
+              label: ctx.tr('adjust_litres'),
               onPressed: () => Navigator.of(ctx).pop(),
             ),
           ],
@@ -343,17 +355,23 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
             color: AppColors.statusError,
             size: 40.0,
           ),
-          title: const Text(
-            'Invalid Odometer Reading',
+          title: Text(
+            ctx.tr('invalid_odo_title'),
             style: AppTypography.headlineMd,
           ),
           content: Text(
-            'Odometer reading ($ocrMileage km) cannot be lower than or equal to the vehicle\'s last approved reading of $previousOdometer km.\n\nPlease scan or enter the true current dashboard reading.',
+            ctx.tr(
+              'invalid_odo_body',
+              params: {
+                'curr': '$ocrMileage',
+                'prev': '$previousOdometer',
+              },
+            ),
             style: AppTypography.bodyMd,
           ),
           actions: [
             ObpButton(
-              label: 'Re-enter Reading',
+              label: ctx.tr('reenter_reading'),
               onPressed: () => Navigator.of(ctx).pop(),
             ),
           ],
@@ -370,12 +388,10 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
     if (!mounted) return;
     if (isDuplicate) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Submission blocked: Duplicate odometer image hash already exists in Firestore.',
-          ),
+        SnackBar(
+          content: Text(tr('duplicate_submit_blocked')),
           backgroundColor: AppColors.statusError,
-          duration: Duration(seconds: 4),
+          duration: const Duration(seconds: 4),
         ),
       );
       return;
@@ -428,9 +444,9 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
 
     try {
       final createdClaim = await appState.submitNewClaim(
-        stationName: _stationName,
+        stationName: _stationName ?? 'Location Not Verified',
         geofenceStatus: geofenceStatus,
-        gpsLocation: _gpsAddress,
+        gpsLocation: _gpsAddress ?? '',
         latitude: _gpsLat ?? 0.0,
         longitude: _gpsLng ?? 0.0,
         dieselLitres: dieselLitres,
@@ -487,8 +503,8 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
           ),
           title: Text(
             isAnomaly
-                ? 'Claim Logged (Anomaly Flagged)'
-                : 'Claim Submitted to Firestore',
+                ? ctx.tr('claim_logged_anomaly_title')
+                : ctx.tr('claim_submitted_title'),
             style: AppTypography.headlineMd,
             textAlign: TextAlign.center,
           ),
@@ -496,7 +512,15 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                'Claim ${createdClaim.claimID} for ${dieselLitres.toStringAsFixed(1)} L ($ocrMileage KM, ${kmPerLitre.toStringAsFixed(2)} KM/L) has been stored directly in Cloud Firestore with Base64 watermarked proof.',
+                ctx.tr(
+                  'claim_submitted_body',
+                  params: {
+                    'id': createdClaim.claimID,
+                    'litres': dieselLitres.toStringAsFixed(1),
+                    'odo': '$ocrMileage',
+                    'kmpl': kmPerLitre.toStringAsFixed(2),
+                  },
+                ),
                 style: AppTypography.bodyMd,
                 textAlign: TextAlign.center,
               ),
@@ -513,7 +537,7 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
                   child: Column(
                     children: [
                       Text(
-                        'Anomaly Reasons Flagged:',
+                        ctx.tr('anomaly_reasons_label'),
                         style: AppTypography.labelSm.copyWith(
                           color: AppColors.statusError,
                         ),
@@ -532,18 +556,18 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
                 const SizedBox(height: AppDimensions.sm),
               ],
               Container(
-                padding: const EdgeInsets.all(8.0),
+                padding: const EdgeInsets.all(10.0),
                 decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.35),
+                  color: AppColors.surfaceSubtle,
                   borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
                   border: Border.all(color: AppColors.surfaceBorder),
                 ),
                 child: Text(
-                  'Status: Pending • Manager Notified in obp-fleet-hub',
+                  ctx.tr('status_pending_notified'),
                   style: AppTypography.caption.copyWith(
                     color: isAnomaly
-                        ? AppColors.statusWarning
-                        : AppColors.statusSuccess,
+                        ? AppColors.statusWarningText
+                        : AppColors.statusSuccessText,
                   ),
                   textAlign: TextAlign.center,
                 ),
@@ -552,7 +576,7 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
           ),
           actions: [
             ObpButton(
-              label: 'Return to Dashboard',
+              label: ctx.tr('return_dashboard'),
               onPressed: () {
                 Navigator.of(ctx).pop();
                 Navigator.of(context).pop();
@@ -566,7 +590,7 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
       setState(() => _isSubmitting = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Failed to submit claim to Firestore: $e'),
+          content: Text(tr('submit_failed', params: {'error': '$e'})),
           backgroundColor: AppColors.statusError,
         ),
       );
@@ -575,6 +599,7 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
 
   @override
   Widget build(BuildContext context) {
+    LanguageScope.of(context);
     final appState = AppStateScope.of(context);
     final user = appState.user;
 
@@ -585,8 +610,7 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        title: const Text('New Fuel Claim'),
+        title: Text(context.tr('new_claim_title')),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded),
           onPressed: () => Navigator.of(context).pop(),
@@ -640,7 +664,7 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
 
                     // Primary Submit Button (52px height, single-line ellipsis safe)
                     ObpButton(
-                      label: 'Submit Claim to Manager',
+                      label: context.tr('submit_claim_manager'),
                       icon: Icons.cloud_upload_rounded,
                       height: AppDimensions.buttonHeight,
                       isLoading: _isSubmitting,
@@ -667,8 +691,8 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 10.0),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
+        color: AppColors.surfaceCard,
+        borderRadius: BorderRadius.circular(AppDimensions.radiusLg),
         border: Border.all(color: AppColors.surfaceBorder, width: 1.0),
       ),
       child: Row(
@@ -681,12 +705,19 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
                 const Icon(
                   Icons.local_shipping_outlined,
                   size: 16.0,
-                  color: AppColors.crimsonStart,
+                  color: AppColors.textPrimary,
                 ),
                 const SizedBox(width: 6.0),
                 Flexible(
                   child: Text(
-                    'Lorry: ${vehicle.plateNumber.isNotEmpty ? vehicle.plateNumber : "Unassigned"}',
+                    context.tr(
+                      'lorry_label',
+                      params: {
+                        'plate': vehicle.plateNumber.isNotEmpty
+                            ? vehicle.plateNumber
+                            : context.tr('unassigned'),
+                      },
+                    ),
                     style: AppTypography.labelSm.copyWith(
                       color: AppColors.textPrimary,
                     ),
@@ -699,15 +730,32 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
           ),
           const SizedBox(width: 8.0),
           Text(
-            'Quota Left: ${vehicle.remainingQuota.toStringAsFixed(1)} L',
+            context.tr(
+              'quota_left_label',
+              params: {'litres': vehicle.remainingQuota.toStringAsFixed(1)},
+            ),
             style: AppTypography.labelSm.copyWith(
-              color: AppColors.statusSuccess,
+              color: AppColors.statusSuccessText,
               fontWeight: FontWeight.w700,
             ),
           ),
         ],
       ),
     );
+  }
+
+  String _formatInt(int value) {
+    final negative = value < 0;
+    final digits = value.abs().toString();
+    final buffer = StringBuffer();
+    for (int i = 0; i < digits.length; i++) {
+      final remaining = digits.length - i;
+      buffer.write(digits[i]);
+      if (remaining > 1 && remaining % 3 == 1) {
+        buffer.write(',');
+      }
+    }
+    return negative ? '-${buffer.toString()}' : buffer.toString();
   }
 
   Widget _buildOdometerStep(VehicleModel vehicle) {
@@ -723,9 +771,9 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
-                  '1. Scan Dashboard Odometer',
+                  context.tr('step1_title'),
                   style: AppTypography.labelMd,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -738,42 +786,38 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
                   height: 16.0,
                   child: CircularProgressIndicator(
                     strokeWidth: 2.0,
-                    color: AppColors.crimsonStart,
+                    color: AppColors.brandRed,
                   ),
                 )
               else if (hasScannedPhoto)
                 confidencePct >= 80.0
                     ? ObpStatusBadge.verified(
-                        label: '${confidencePct.toStringAsFixed(1)}% OCR',
+                        label: context.tr(
+                          'ocr_badge',
+                          params: {'pct': confidencePct.toStringAsFixed(0)},
+                        ),
                       )
                     : ObpStatusBadge.warning(
-                        label: '${confidencePct.toStringAsFixed(1)}% OCR',
+                        label: context.tr(
+                          'ocr_badge',
+                          params: {'pct': confidencePct.toStringAsFixed(0)},
+                        ),
                       )
               else
-                ObpStatusBadge.warning(label: 'Pending Scan'),
+                ObpStatusBadge.warning(label: context.tr('pending_scan')),
             ],
           ),
           const SizedBox(height: 4.0),
           Text(
-            'Live camera capture required. Watermarked JPEG is compressed to Base64 for Firestore.',
+            context.tr('step1_subtitle'),
             style: AppTypography.bodySm.copyWith(fontSize: 12.0),
           ),
-          const SizedBox(height: AppDimensions.md),
+          const SizedBox(height: AppDimensions.mdCompact),
+          const Divider(height: 1.0, color: AppColors.divider),
+          const SizedBox(height: AppDimensions.mdCompact),
 
-          Container(
-            padding: const EdgeInsets.all(AppDimensions.md),
-            decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.30),
-              borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
-              border: Border.all(
-                color: hasScannedPhoto
-                    ? AppColors.statusSuccessBorder
-                    : AppColors.surfaceBorder,
-                width: 1.0,
-              ),
-            ),
-            child: Column(
-              children: [
+          Column(
+            children: [
                 Row(
                   children: [
                     if (_odometerFile != null)
@@ -792,14 +836,13 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
                         width: 52.0,
                         height: 52.0,
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.06),
+                          color: AppColors.brandRedSoft,
                           borderRadius:
                               BorderRadius.circular(AppDimensions.radiusSm),
-                          border: Border.all(color: AppColors.surfaceBorder),
                         ),
                         child: const Icon(
                           Icons.camera_alt_outlined,
-                          color: AppColors.crimsonStart,
+                          color: AppColors.brandRed,
                         ),
                       ),
                     const SizedBox(width: AppDimensions.md),
@@ -807,8 +850,8 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'Current Odometer Reading (KM)',
+                          Text(
+                            context.tr('current_odo_label'),
                             style: AppTypography.caption,
                           ),
                           TextFormField(
@@ -824,8 +867,11 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
                               contentPadding:
                                   const EdgeInsets.symmetric(vertical: 4.0),
                               hintText: vehicle.lastOdometer > 0
-                                  ? '> ${vehicle.lastOdometer} KM'
-                                  : 'Scan or enter KM',
+                                  ? context.tr(
+                                      'odo_hint_gt',
+                                      params: {'odo': '${vehicle.lastOdometer}'},
+                                    )
+                                  : context.tr('odo_hint_scan'),
                               border: InputBorder.none,
                               enabledBorder: InputBorder.none,
                               focusedBorder: InputBorder.none,
@@ -837,63 +883,38 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
                   ],
                 ),
                 const SizedBox(height: AppDimensions.mdCompact),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        icon: const Icon(
-                          Icons.photo_camera_rounded,
-                          size: 16.0,
-                        ),
-                        label: const Text(
-                          'Live Camera',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size.fromHeight(
-                            AppDimensions.buttonHeightCompact,
-                          ),
-                          backgroundColor: Colors.white.withValues(alpha: 0.06),
-                          foregroundColor: AppColors.textPrimary,
-                          side: const BorderSide(color: AppColors.surfaceBorder),
-                        ),
-                        onPressed: (_isScanningOdo || _isRefreshingGps)
-                            ? null
-                            : () => _captureOdometer(ImageSource.camera),
-                      ),
+                SizedBox(
+                  width: double.infinity,
+                  height: AppDimensions.buttonHeightCompact,
+                  child: OutlinedButton.icon(
+                    icon: const Icon(
+                      Icons.photo_camera_rounded,
+                      size: 18.0,
                     ),
-                    if (kDebugMode) ...[
-                      const SizedBox(width: 8.0),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          icon: const Icon(Icons.developer_mode, size: 15.0),
-                          label: const Text(
-                            'Dev: Test Image',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size.fromHeight(
-                              AppDimensions.buttonHeightCompact,
-                            ),
-                            backgroundColor:
-                                Colors.white.withValues(alpha: 0.06),
-                            foregroundColor: AppColors.crimsonStart,
-                            side: const BorderSide(
-                              color: AppColors.surfaceBorder,
-                            ),
-                          ),
-                          onPressed: (_isScanningOdo || _isRefreshingGps)
-                              ? null
-                              : () => _captureOdometer(
-                                    ImageSource.gallery,
-                                    isDevTest: true,
-                                  ),
-                        ),
+                    label: Text(
+                      context.tr('live_camera'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(
+                        AppDimensions.buttonHeightCompact,
                       ),
-                    ],
-                  ],
+                      backgroundColor: AppColors.surfaceCard,
+                      foregroundColor: AppColors.textPrimary,
+                      side: const BorderSide(color: AppColors.outline),
+                    ),
+                    onPressed: (_isScanningOdo || _isRefreshingGps)
+                        ? null
+                        : () => _captureOdometer(ImageSource.camera),
+                    // Debug-only hidden emulator test shortcut (strictly disabled in release builds)
+                    onLongPress: (kDebugMode && !_isScanningOdo && !_isRefreshingGps)
+                        ? () => _captureOdometer(
+                              ImageSource.gallery,
+                              isDevTest: true,
+                            )
+                        : null,
+                  ),
                 ),
                 const SizedBox(height: 8.0),
                 Row(
@@ -906,7 +927,10 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
                     const SizedBox(width: 4.0),
                     Expanded(
                       child: Text(
-                        'Last approved baseline: ${vehicle.lastOdometer} km',
+                        context.tr(
+                          'last_verified_baseline',
+                          params: {'odo': _formatInt(vehicle.lastOdometer)},
+                        ),
                         style: AppTypography.caption.copyWith(
                           color: AppColors.textSecondary,
                         ),
@@ -928,9 +952,9 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
                       const SizedBox(width: 4.0),
                       Expanded(
                         child: Text(
-                          'SHA-256: ${_imageHash!.substring(0, 12)}... • JPEG ${(_compressedSizeBytes / 1024).toStringAsFixed(0)} KB',
+                          'SHA-256: ${_imageHash!.substring(0, 12)}... · JPEG ${(_compressedSizeBytes / 1024).toStringAsFixed(0)} KB',
                           style: AppTypography.caption.copyWith(
-                            color: AppColors.statusSuccess,
+                            color: AppColors.statusSuccessText,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -940,7 +964,6 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
                   ),
                 ],
               ],
-            ),
           ),
         ],
       ),
@@ -957,9 +980,9 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
-                  '2. Verify Petrol Station Location',
+                  context.tr('step2_title'),
                   style: AppTypography.labelMd,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -967,48 +990,43 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
               ),
               const SizedBox(width: 8.0),
               if (_isRefreshingGps)
-                const Row(
+                Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    SizedBox(
+                    const SizedBox(
                       width: 14.0,
                       height: 14.0,
                       child: CircularProgressIndicator(
                         strokeWidth: 2.0,
-                        color: AppColors.crimsonStart,
+                        color: AppColors.brandRed,
                       ),
                     ),
-                    SizedBox(width: 6.0),
-                    Text('Acquiring...', style: AppTypography.caption),
+                    const SizedBox(width: 6.0),
+                    Text(
+                      context.tr('acquiring_gps'),
+                      style: AppTypography.caption,
+                    ),
                   ],
                 )
               else if (_locationVerified)
-                ObpStatusBadge.verified(label: 'Geofence Match')
+                ObpStatusBadge.verified(label: context.tr('geofence_match'))
               else
-                ObpStatusBadge.warning(label: 'Unverified'),
+                ObpStatusBadge.warning(
+                  label: context.tr('unverified_location'),
+                ),
             ],
           ),
           const SizedBox(height: 4.0),
           Text(
-            'Live GPS check verified against nearby Shell petrol stations (250m Overpass radius)',
+            context.tr('step2_subtitle'),
             style: AppTypography.bodySm.copyWith(fontSize: 12.0),
           ),
-          const SizedBox(height: AppDimensions.md),
+          const SizedBox(height: AppDimensions.mdCompact),
+          const Divider(height: 1.0, color: AppColors.divider),
+          const SizedBox(height: AppDimensions.mdCompact),
 
-          Container(
-            padding: const EdgeInsets.all(AppDimensions.md),
-            decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.30),
-              borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
-              border: Border.all(
-                color: _locationVerified
-                    ? AppColors.statusSuccessBorder
-                    : AppColors.surfaceBorder,
-                width: 1.0,
-              ),
-            ),
-            child: Column(
-              children: [
+          Column(
+            children: [
                 Row(
                   children: [
                     Container(
@@ -1017,7 +1035,7 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
                       decoration: BoxDecoration(
                         color: _locationVerified
                             ? AppColors.statusSuccessBg
-                            : Colors.white.withValues(alpha: 0.06),
+                            : AppColors.surfaceContainerLow,
                         borderRadius:
                             BorderRadius.circular(AppDimensions.radiusSm),
                         border: Border.all(
@@ -1030,7 +1048,7 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
                         Icons.location_on_rounded,
                         color: _locationVerified
                             ? AppColors.statusSuccess
-                            : AppColors.statusWarning,
+                            : AppColors.statusWarningText,
                       ),
                     ),
                     const SizedBox(width: AppDimensions.md),
@@ -1039,7 +1057,7 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            _stationName,
+                            _stationName ?? context.tr('location_not_verified'),
                             style: AppTypography.labelMd,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -1049,26 +1067,26 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
                               _gpsLng != null &&
                               (_gpsLat != 0.0 || _gpsLng != 0.0))
                             Text(
-                              '${_gpsLat!.toStringAsFixed(5)}° N, ${_gpsLng!.toStringAsFixed(5)}° E${_locationVerified && _locationResult != null ? ' • ${_locationResult!.distanceMeters.toStringAsFixed(0)}m' : ''}',
+                              '${_gpsLat!.toStringAsFixed(5)}° N, ${_gpsLng!.toStringAsFixed(5)}° E${_locationVerified && _locationResult != null ? ' · ${_locationResult!.distanceMeters.toStringAsFixed(0)}m' : ''}',
                               style: AppTypography.monoNumeric.copyWith(
-                                fontSize: 11.5,
+                                fontSize: 12.0,
                                 color: _locationVerified
-                                    ? AppColors.statusSuccess
-                                    : AppColors.statusWarning,
+                                    ? AppColors.statusSuccessText
+                                    : AppColors.statusWarningText,
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             )
                           else
                             Text(
-                              'GPS fix not yet acquired',
+                              context.tr('gps_not_acquired'),
                               style: AppTypography.caption.copyWith(
-                                color: AppColors.textMuted,
+                                color: AppColors.textSecondary,
                               ),
                             ),
                           const SizedBox(height: 2.0),
                           Text(
-                            _gpsAddress,
+                            _gpsAddress ?? context.tr('gps_tap_hint'),
                             style: AppTypography.caption.copyWith(
                               color: AppColors.textSecondary,
                             ),
@@ -1091,14 +1109,14 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
                             height: 15.0,
                             child: CircularProgressIndicator(
                               strokeWidth: 2.0,
-                              color: AppColors.crimsonStart,
+                              color: AppColors.brandRed,
                             ),
                           )
                         : const Icon(Icons.my_location_rounded, size: 16.0),
                     label: Text(
                       _isRefreshingGps
-                          ? 'Scanning Nearby Stations...'
-                          : 'Refresh GPS Location',
+                          ? context.tr('scanning_stations')
+                          : context.tr('refresh_gps'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -1106,9 +1124,9 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
                       minimumSize: const Size.fromHeight(
                         AppDimensions.buttonHeightCompact,
                       ),
-                      backgroundColor: Colors.white.withValues(alpha: 0.06),
-                      foregroundColor: Colors.white,
-                      side: const BorderSide(color: AppColors.surfaceBorder),
+                      backgroundColor: AppColors.surfaceCard,
+                      foregroundColor: AppColors.textPrimary,
+                      side: const BorderSide(color: AppColors.outline),
                     ),
                     onPressed: (_isRefreshingGps || _isScanningOdo)
                         ? null
@@ -1116,7 +1134,6 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
                   ),
                 ),
               ],
-            ),
           ),
         ],
       ),
@@ -1139,9 +1156,9 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
-                  '3. Enter Pumped Diesel Volume',
+                  context.tr('step3_title'),
                   style: AppTypography.labelMd,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -1153,76 +1170,68 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
                   label: '${enteredLitres.toStringAsFixed(1)} L',
                 )
               else
-                ObpStatusBadge.warning(label: 'Required'),
+                ObpStatusBadge.warning(label: context.tr('required')),
             ],
           ),
           const SizedBox(height: 4.0),
           Text(
-            'Enter the exact diesel volume in litres dispensed at the Shell pump (max ${vehicle.remainingQuota.toStringAsFixed(1)} L)',
+            context.tr(
+              'step3_subtitle',
+              params: {'max': vehicle.remainingQuota.toStringAsFixed(1)},
+            ),
             style: AppTypography.bodySm.copyWith(fontSize: 12.0),
           ),
-          const SizedBox(height: AppDimensions.md),
+          const SizedBox(height: AppDimensions.mdCompact),
+          const Divider(height: 1.0, color: AppColors.divider),
+          const SizedBox(height: AppDimensions.mdCompact),
 
-          Container(
-            padding: const EdgeInsets.all(AppDimensions.md),
-            decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.30),
-              borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
-              border: Border.all(
-                color: isValidVolume
-                    ? AppColors.statusSuccessBorder
-                    : AppColors.surfaceBorder,
-                width: 1.0,
+          Row(
+            children: [
+              Container(
+                width: 48.0,
+                height: 48.0,
+                decoration: BoxDecoration(
+                  color: AppColors.brandRedSoft,
+                  borderRadius: BorderRadius.circular(AppDimensions.radiusSm),
+                ),
+                child: const Icon(
+                  Icons.local_gas_station_rounded,
+                  color: AppColors.brandRed,
+                ),
               ),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 48.0,
-                  height: 48.0,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.06),
-                    borderRadius: BorderRadius.circular(AppDimensions.radiusSm),
-                    border: Border.all(color: AppColors.surfaceBorder),
-                  ),
-                  child: const Icon(
-                    Icons.local_gas_station_rounded,
-                    color: AppColors.crimsonStart,
-                  ),
-                ),
-                const SizedBox(width: AppDimensions.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Pumped Diesel Volume (Litres)',
-                        style: AppTypography.caption,
+              const SizedBox(width: AppDimensions.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      context.tr('pumped_diesel_label'),
+                      style: AppTypography.caption,
+                    ),
+                    TextFormField(
+                      controller: _litersController,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
                       ),
-                      TextFormField(
-                        controller: _litersController,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        style: AppTypography.headlineMd.copyWith(
-                          color: AppColors.textPrimary,
-                        ),
-                        decoration: const InputDecoration(
-                          isDense: true,
-                          filled: false,
-                          contentPadding: EdgeInsets.symmetric(vertical: 4.0),
-                          hintText: 'e.g. 150.0',
-                          border: InputBorder.none,
-                          enabledBorder: InputBorder.none,
-                          focusedBorder: InputBorder.none,
-                        ),
-                        onChanged: (_) => setState(() {}),
+                      style: AppTypography.headlineMd.copyWith(
+                        color: AppColors.textPrimary,
                       ),
-                    ],
-                  ),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        filled: false,
+                        contentPadding:
+                            const EdgeInsets.symmetric(vertical: 4.0),
+                        hintText: context.tr('pumped_diesel_hint'),
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                      ),
+                      onChanged: (_) => setState(() {}),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ],
       ),
@@ -1250,12 +1259,15 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Expanded(
-                child: Text('Distance Delta:', style: AppTypography.bodySm),
+              Expanded(
+                child: Text(
+                  context.tr('summary_prev_odo'),
+                  style: AppTypography.bodySm,
+                ),
               ),
               const SizedBox(width: 8.0),
               Text(
-                deltaKm > 0 ? '+$deltaKm KM' : '-- KM',
+                '${_formatInt(vehicle.lastOdometer)} km',
                 style: AppTypography.monoNumeric.copyWith(
                   color: AppColors.textPrimary,
                 ),
@@ -1266,23 +1278,17 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'Computed Fuel Efficiency:',
+                  context.tr('distance_delta'),
                   style: AppTypography.bodySm,
                 ),
               ),
               const SizedBox(width: 8.0),
               Text(
-                kmPerLitre > 0
-                    ? '${kmPerLitre.toStringAsFixed(2)} KM/L'
-                    : '-- KM/L',
+                deltaKm > 0 ? '+${_formatInt(deltaKm)} km' : '-- km',
                 style: AppTypography.monoNumeric.copyWith(
-                  color: (kmPerLitre >= 2.0 && kmPerLitre <= 8.0)
-                      ? AppColors.statusSuccess
-                      : (kmPerLitre > 0
-                          ? AppColors.statusWarning
-                          : AppColors.textMuted),
+                  color: AppColors.textPrimary,
                 ),
               ),
             ],
@@ -1291,17 +1297,47 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'Subsidized Rate (SKDS 2.0):',
+                  context.tr('computed_efficiency'),
                   style: AppTypography.bodySm,
                 ),
               ),
               const SizedBox(width: 8.0),
               Text(
-                'RM ${QuotaModel.defaultSubsidizedRate.toStringAsFixed(2)} / Liter',
+                kmPerLitre > 0
+                    ? '${kmPerLitre.toStringAsFixed(2)} km/L'
+                    : '-- km/L',
+                style: AppTypography.monoNumeric.copyWith(
+                  color: (kmPerLitre >= 2.0 && kmPerLitre <= 8.0)
+                      ? AppColors.statusSuccessText
+                      : (kmPerLitre > 0
+                          ? AppColors.statusWarningText
+                          : AppColors.textSecondary),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6.0),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Text(
+                  context.tr('subsidized_rate'),
+                  style: AppTypography.bodySm,
+                ),
+              ),
+              const SizedBox(width: 8.0),
+              Text(
+                context.tr(
+                  'rate_per_litre',
+                  params: {
+                    'rate': QuotaModel.defaultSubsidizedRate.toStringAsFixed(2),
+                  },
+                ),
                 style: AppTypography.labelMd.copyWith(
-                  color: AppColors.statusSuccess,
+                  color: AppColors.statusSuccessText,
                 ),
               ),
             ],
@@ -1313,18 +1349,16 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'Estimated Subsidy Value:',
+                  context.tr('estimated_subsidy'),
                   style: AppTypography.labelMd,
                 ),
               ),
               const SizedBox(width: 8.0),
               Text(
                 'RM ${totalAmount.toStringAsFixed(2)}',
-                style: AppTypography.headlineMd.copyWith(
-                  color: Colors.white,
-                ),
+                style: AppTypography.headlineMd,
               ),
             ],
           ),
@@ -1347,7 +1381,7 @@ class _NewFuelClaimScreenState extends State<NewFuelClaimScreen> {
           const SizedBox(width: 6.0),
           Expanded(
             child: Text(
-              'Watermarked photos are compressed to Base64 JPEG and stored directly in Cloud Firestore (fuelClaims) for Manager Audit on obp-fleet-hub.',
+              context.tr('legal_disclaimer'),
               style: AppTypography.caption.copyWith(color: AppColors.textHint),
             ),
           ),

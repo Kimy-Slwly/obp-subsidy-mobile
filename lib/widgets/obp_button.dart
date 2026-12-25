@@ -10,8 +10,8 @@ enum ObpButtonVariant {
   outline,
 }
 
-/// Crimson Liquid Glass button with rich gradient (#F43F5E -> #E11D48 -> #BE123C),
-/// subtle red outer glow shadow, minimum 52px height, and single-line ellipsis safety.
+/// Solid flat Daylight Utility button with >= 48dp touch height, zero gradients/glow,
+/// and WCAG AA high-contrast text (#FFFFFF on #DC2626 Petroleum Red = 4.83:1).
 class ObpButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
@@ -34,92 +34,71 @@ class ObpButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isInteractive = onPressed != null && !isLoading;
-    final bool isCrimsonPrimary =
+    final bool isInteractive = onPressed != null && !isLoading;
+    final bool isPrimary =
         variant == ObpButtonVariant.primary || variant == ObpButtonVariant.accent;
 
-    const Color fg = Colors.white;
-    final BorderRadius radius = BorderRadius.circular(AppDimensions.radiusMd);
+    final Color bg = isPrimary
+        ? (isInteractive ? AppColors.brandRed : AppColors.surfaceContainer)
+        : AppColors.surfaceCard;
+    final Color fg = isPrimary
+        ? (isInteractive ? AppColors.onBrandRed : AppColors.textMuted)
+        : (isInteractive ? AppColors.textPrimary : AppColors.textSecondary);
+    final Color borderColor = isPrimary
+        ? Colors.transparent
+        : AppColors.outline;
+
+    final BorderRadius radius = BorderRadius.circular(AppDimensions.radiusLg);
 
     return SizedBox(
-      height: height ?? AppDimensions.buttonHeight,
+      height: (height ?? AppDimensions.buttonHeight)
+          .clamp(AppDimensions.minTouchTarget, 80.0),
       width: width ?? double.infinity,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
+      child: Material(
+        color: bg,
+        shape: RoundedRectangleBorder(
           borderRadius: radius,
-          gradient: isCrimsonPrimary
-              ? (isInteractive
-                  ? AppColors.crimsonGradient
-                  : LinearGradient(
-                      colors: [
-                        AppColors.crimsonStart.withValues(alpha: 0.4),
-                        AppColors.crimsonEnd.withValues(alpha: 0.4),
-                      ],
-                    ))
-              : LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Colors.white.withValues(alpha: 0.10),
-                    Colors.white.withValues(alpha: 0.04),
-                  ],
-                ),
-          border: Border.all(
-            color: isCrimsonPrimary
-                ? Colors.white.withValues(alpha: 0.28)
-                : Colors.white.withValues(alpha: 0.18),
-            width: 1.0,
-          ),
-          boxShadow: isCrimsonPrimary && isInteractive
-              ? [
-                  BoxShadow(
-                    color: AppColors.crimsonMid.withValues(alpha: 0.38),
-                    blurRadius: 18.0,
-                    offset: const Offset(0, 6),
-                  ),
-                ]
-              : null,
+          side: borderColor == Colors.transparent
+              ? BorderSide.none
+              : BorderSide(color: borderColor, width: 1.0),
         ),
-        child: Material(
-          color: Colors.transparent,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: isInteractive ? onPressed : null,
           borderRadius: radius,
-          child: InkWell(
-            onTap: isInteractive ? onPressed : null,
-            borderRadius: radius,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppDimensions.md),
-              child: Center(
-                child: isLoading
-                    ? const SizedBox(
-                        width: 20.0,
-                        height: 20.0,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.2,
-                          valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                        ),
-                      )
-                    : Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (icon != null) ...[
-                            Icon(icon, size: 19.0, color: fg),
-                            const SizedBox(width: 8.0),
-                          ],
-                          Flexible(
-                            child: Text(
-                              label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTypography.labelLg.copyWith(
-                                color: fg,
-                                fontWeight: FontWeight.w700,
-                              ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppDimensions.md),
+            child: Center(
+              child: isLoading
+                  ? SizedBox(
+                      width: 20.0,
+                      height: 20.0,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.2,
+                        valueColor: AlwaysStoppedAnimation<Color>(fg),
+                      ),
+                    )
+                  : Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (icon != null) ...[
+                          Icon(icon, size: 19.0, color: fg),
+                          const SizedBox(width: 8.0),
+                        ],
+                        Flexible(
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.labelLg.copyWith(
+                              color: fg,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
-                        ],
-                      ),
-              ),
+                        ),
+                      ],
+                    ),
             ),
           ),
         ),

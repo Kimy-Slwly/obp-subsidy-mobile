@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import '../core/constants/app_colors.dart';
 import '../core/constants/app_dimensions.dart';
 import '../core/constants/app_typography.dart';
+import '../core/localization/language_controller.dart';
 import '../models/fuel_claim_model.dart';
 
-/// Semantic tinted Liquid Glass status pills clearly distinct from the Crimson brand accent:
-/// - Verified / Active / Geofence Match / Approved: Luminous Emerald (#10B981)
-/// - Outside 5 km / Unverified GPS / Pending: Warm Amber (#FBBF24)
-/// - Anomaly / Rejected / Error: High-contrast Coral-Red pill with explicit Icons.warning_amber_rounded
+/// Restrained Daylight Utility status indicator.
+/// Uses subtle tinted surface (6px radius, no capsule glow) with WCAG AA text colors
+/// and explicit warning icons for anomaly/rejected states.
 class ObpStatusBadge extends StatelessWidget {
   final String label;
   final Color backgroundColor;
@@ -27,39 +27,39 @@ class ObpStatusBadge extends StatelessWidget {
   factory ObpStatusBadge.fromClaimStatus(ClaimStatus status) {
     switch (status) {
       case ClaimStatus.approved:
-        return const ObpStatusBadge(
-          label: 'Approved',
+        return ObpStatusBadge(
+          label: tr('status_approved'),
           backgroundColor: AppColors.statusSuccessBg,
-          textColor: AppColors.statusSuccess,
+          textColor: AppColors.statusSuccessText,
           borderColor: AppColors.statusSuccessBorder,
-          icon: Icons.check_circle_rounded,
+          icon: Icons.check_circle_outline_rounded,
         );
       case ClaimStatus.pending:
-        return const ObpStatusBadge(
-          label: 'Pending',
+        return ObpStatusBadge(
+          label: tr('status_pending'),
           backgroundColor: AppColors.statusWarningBg,
-          textColor: AppColors.statusWarning,
+          textColor: AppColors.statusWarningText,
           borderColor: AppColors.statusWarningBorder,
           icon: Icons.schedule_rounded,
         );
       case ClaimStatus.rejected:
-        return const ObpStatusBadge(
-          label: 'Rejected',
+        return ObpStatusBadge(
+          label: tr('status_rejected'),
           backgroundColor: AppColors.statusErrorBg,
-          textColor: AppColors.statusError,
+          textColor: AppColors.statusErrorText,
           borderColor: AppColors.statusErrorBorder,
           icon: Icons.warning_amber_rounded,
         );
     }
   }
 
-  factory ObpStatusBadge.verified({String label = 'Verified'}) {
+  factory ObpStatusBadge.verified({String? label}) {
     return ObpStatusBadge(
-      label: label,
+      label: label ?? tr('verified'),
       backgroundColor: AppColors.statusSuccessBg,
-      textColor: AppColors.statusSuccess,
+      textColor: AppColors.statusSuccessText,
       borderColor: AppColors.statusSuccessBorder,
-      icon: Icons.verified_rounded,
+      icon: Icons.check_circle_outline_rounded,
     );
   }
 
@@ -67,17 +67,17 @@ class ObpStatusBadge extends StatelessWidget {
     return ObpStatusBadge(
       label: label,
       backgroundColor: AppColors.statusWarningBg,
-      textColor: AppColors.statusWarning,
+      textColor: AppColors.statusWarningText,
       borderColor: AppColors.statusWarningBorder,
-      icon: Icons.warning_amber_rounded,
+      icon: Icons.info_outline_rounded,
     );
   }
 
-  factory ObpStatusBadge.anomaly({String label = 'Anomaly Flagged'}) {
+  factory ObpStatusBadge.anomaly({String? label}) {
     return ObpStatusBadge(
-      label: label,
+      label: label ?? tr('status_anomaly_flagged'),
       backgroundColor: AppColors.statusErrorBg,
-      textColor: AppColors.statusError,
+      textColor: AppColors.statusErrorText,
       borderColor: AppColors.statusErrorBorder,
       icon: Icons.warning_amber_rounded,
     );
@@ -86,8 +86,8 @@ class ObpStatusBadge extends StatelessWidget {
   factory ObpStatusBadge.neutral({required String label, IconData? icon}) {
     return ObpStatusBadge(
       label: label,
-      backgroundColor: const Color(0x14FFFFFF),
-      textColor: AppColors.textSecondary,
+      backgroundColor: AppColors.surfaceContainerLow,
+      textColor: AppColors.textPrimary,
       borderColor: AppColors.surfaceBorder,
       icon: icon,
     );
@@ -96,14 +96,13 @@ class ObpStatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 4.5),
+      padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
       decoration: BoxDecoration(
         color: backgroundColor,
-        borderRadius: BorderRadius.circular(AppDimensions.radiusFull),
-        border: Border.all(
-          color: borderColor ?? textColor.withValues(alpha: 0.4),
-          width: 1.0,
-        ),
+        borderRadius: BorderRadius.circular(AppDimensions.radiusSm),
+        border: borderColor != null
+            ? Border.all(color: borderColor!, width: 1.0)
+            : null,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -119,7 +118,7 @@ class ObpStatusBadge extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: AppTypography.labelSm.copyWith(
                 color: textColor,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ),

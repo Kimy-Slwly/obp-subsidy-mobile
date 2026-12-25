@@ -138,9 +138,9 @@ class ImageWatermarkService {
     final barPaint = ui.Paint()..color = const ui.Color(0xDD0A080C);
     canvas.drawRect(ui.Rect.fromLTWH(0, barTop, imgWidth, barHeight), barPaint);
 
-    // High-visibility top Crimson Red accent stripe (#E11D48)
+    // High-visibility top Petroleum Red accent stripe (#DC2626)
     final accentPaint = ui.Paint()
-      ..color = const ui.Color(0xFFE11D48)
+      ..color = const ui.Color(0xFFDC2626)
       ..strokeWidth = 2.5;
     canvas.drawLine(
       ui.Offset(0, barTop),
@@ -189,7 +189,7 @@ class ImageWatermarkService {
         maxLines: 1,
       ),
     )
-      ..pushStyle(ui.TextStyle(color: const ui.Color(0xFFFDA4AF)))
+      ..pushStyle(ui.TextStyle(color: const ui.Color(0xFFE2E8F0)))
       ..addText(line2);
     final paragraph2 = builder2.build()
       ..layout(ui.ParagraphConstraints(width: imgWidth - (paddingLeft * 2)));

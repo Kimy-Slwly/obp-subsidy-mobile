@@ -3,8 +3,7 @@ import '../core/constants/app_colors.dart';
 import '../core/constants/app_dimensions.dart';
 import 'glass_card.dart';
 
-/// Delegates all card containers to the Liquid Glass (`GlassCard`) system with 20px radius
-/// and specular rim highlights.
+/// Standard flat Daylight Utility card (#FFFFFF, 1px #E2E8F0 border, 12px radius).
 class ObpCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -24,14 +23,14 @@ class ObpCard extends StatelessWidget {
     this.onTap,
     this.borderRadius,
     this.border,
-    this.enableBlur = true,
+    this.enableBlur = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    Color? borderColor;
+    Color? resolvedBorderColor;
     if (border != null && border!.top.color != AppColors.surfaceBorder) {
-      borderColor = border!.top.color;
+      resolvedBorderColor = border!.top.color;
     }
 
     return GlassCard(
@@ -39,8 +38,8 @@ class ObpCard extends StatelessWidget {
       accentColor: accentColor,
       onTap: onTap,
       borderRadius: borderRadius,
-      borderColor: borderColor,
-      enableBlur: enableBlur,
+      borderColor: resolvedBorderColor,
+      enableBlur: false,
       child: child,
     );
   }

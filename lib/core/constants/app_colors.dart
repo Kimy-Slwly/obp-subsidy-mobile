@@ -1,83 +1,76 @@
 import 'package:flutter/material.dart';
 
-/// Crimson Red Liquid Glass / Glassmorphism color tokens.
-/// Base canvas: Deep Obsidian-Charcoal (#0A080C) with ambient Crimson/Amber radial glow orbs.
+/// High-contrast Daylight Utility color tokens for outdoor petrol-station use.
+/// Canvas: #F4F6F8 | Cards: #FFFFFF with 1px #E2E8F0 border
+/// Primary text: #0F172A | Secondary text: #64748B (#475569 on #F4F6F8 canvas for WCAG AA)
+/// Brand accent: Petroleum Red #DC2626 (#FEE2E2 soft tint, #B91C1C AA text on canvas/tint)
+/// Status Green: #059669 (#047857 for AA text) | Status Error: #DC2626
 abstract final class AppColors {
-  // ── Obsidian-Charcoal Canvas & Translucent Glass Surfaces ──
-  static const Color background = Color(0xFF0A080C); // Deep obsidian-charcoal base (#0A080C)
-  static const Color surface = Color(0xFF0A080C);
-  static const Color surfaceContainerLowest = Color(0x66120E16); // Translucent recessed well (no nested blur)
-  static const Color surfaceContainerLow = Color(0x8018121E); // Translucent dock / bar fill
-  static const Color surfaceContainer = Color(0x991E1726);
-  static const Color surfaceCard = Color(0xFF16111B); // Fallback opaque dark glass surface for dialogs
-  static const Color surfaceContainerHigh = Color(0x4DFFFFFF);
-  static const Color surfaceContainerHighest = Color(0x66FFFFFF);
-  static const Color surfaceBorder = Color(0x2EFFFFFF); // Crisp specular glass border (~18% white)
+  // Canvas & Flat Card Surfaces
+  static const Color background = Color(0xFFF4F6F8);
+  static const Color surface = Color(0xFFF4F6F8);
+  static const Color surfaceCard = Color(0xFFFFFFFF);
+  static const Color surfaceSubtle = Color(0xFFF8FAFC);
+  static const Color surfaceContainerLowest = Color(0xFFF8FAFC);
+  static const Color surfaceContainerLow = Color(0xFFF1F5F9);
+  static const Color surfaceContainer = Color(0xFFE2E8F0);
+  static const Color surfaceContainerHigh = Color(0xFFE2E8F0);
+  static const Color surfaceContainerHighest = Color(0xFFCBD5E1);
+  static const Color surfaceBorder = Color(0xFFE2E8F0);
 
-  // ── Liquid Glass Gradient & Specular Rim Tokens ──
-  static const Color glassFillTop = Color(0x12FFFFFF); // ~7% white (0.07)
-  static const Color glassFillBottom = Color(0x08FFFFFF); // ~3% white (0.03)
-  static const Color glassRimHighlight = Color(0x38FFFFFF); // ~22% white top-left specular rim (0.22)
-  static const Color glassRimShadow = Color(0x0FFFFFFF); // ~6% white bottom-right rim (0.06)
+  // Brand Accent: Corporate Petroleum Red (#DC2626)
+  // Flat, crisp, high-contrast for outdoor readability (no magenta/pink/glow).
+  static const Color brandRed = Color(0xFFDC2626); // 4.83:1 on white, 4.83:1 with white text
+  static const Color brandRedText = Color(0xFFB91C1C); // 5.97:1 on #F4F6F8, 5.30:1 on #FEE2E2
+  static const Color brandRedSoft = Color(0xFFFEE2E2); // Soft tinted icon background
+  static const Color brandRedBorder = Color(0xFFFECACA);
+  static const Color onBrandRed = Color(0xFFFFFFFF); // 4.83:1 WCAG AA normal on #DC2626
 
-  // ── Ambient Radial Glow Orb Colors ──
-  static const Color ambientCrimsonOrb = Color(0x33E11D48); // #E11D48 at ~20% opacity
-  static const Color ambientRubyOrb = Color(0x249F1239); // #9F1239 at ~14% opacity
-  static const Color ambientAmberOrb = Color(0x1CF59E0B); // #F59E0B at ~11% opacity
+  static const Color primary = brandRed;
+  static const Color primaryContainer = brandRed;
+  static const Color onPrimary = onBrandRed;
+  static const Color onPrimaryContainer = onBrandRed;
 
-  // ── Vibrant Crimson Red Primary Brand Accents (#F43F5E -> #E11D48 -> #BE123C) ──
-  static const Color crimsonStart = Color(0xFFF43F5E);
-  static const Color crimsonMid = Color(0xFFE11D48);
-  static const Color crimsonEnd = Color(0xFFBE123C);
+  static const Color secondary = brandRedText;
+  static const Color secondaryContainer = brandRedSoft;
+  static const Color onSecondaryContainer = brandRedText;
 
-  static const LinearGradient crimsonGradient = LinearGradient(
-    colors: [crimsonStart, crimsonMid, crimsonEnd],
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-  );
-
-  static const Color primary = Color(0xFFFDA4AF); // Soft rose highlight
-  static const Color primaryContainer = Color(0xFFE11D48); // Vibrant Crimson Red (#E11D48)
-  static const Color onPrimary = Color(0xFFFFFFFF);
-  static const Color onPrimaryContainer = Color(0xFFFFFFFF);
-
-  static const Color secondary = Color(0xFFF43F5E); // Luminous Rose-Crimson (#F43F5E)
-  static const Color secondaryContainer = Color(0xFFF43F5E); // Active nav / numeric accent
-  static const Color onSecondaryContainer = Color(0xFFFFFFFF);
-
-  static const Color tertiary = Color(0xFFFB7185);
-  static const Color tertiaryContainer = Color(0xFF9F1239);
+  static const Color tertiary = Color(0xFF334155);
   static const Color onTertiary = Color(0xFFFFFFFF);
 
-  // ── Distinct Semantic Status Badges (Tinted Glass Pills) ──
-  // Verified / Active / Geofence Match / Approved: Luminous Emerald (#10B981)
-  static const Color statusSuccess = Color(0xFF10B981);
-  static const Color statusSuccessBg = Color(0x2410B981);
-  static const Color statusSuccessBorder = Color(0x6610B981);
+  // Semantic Status Colors
+  // Verified GPS / Approved / Active: Status Green (#059669 dot/icon, #047857 AA text)
+  static const Color statusSuccess = Color(0xFF059669);
+  static const Color statusSuccessText = Color(0xFF047857);
+  static const Color statusSuccessBg = Color(0xFFECFDF5);
+  static const Color statusSuccessBorder = Color(0xFFA7F3D0);
 
-  // Outside 5 km / Unverified GPS / Pending: Warm Amber (#FBBF24)
-  static const Color statusWarning = Color(0xFFFBBF24);
-  static const Color statusWarningBg = Color(0x24FBBF24);
-  static const Color statusWarningBorder = Color(0x66FBBF24);
+  // Pending / Unverified GPS / Outside 5 km: Distinct Muted Amber (#B45309)
+  static const Color statusWarning = Color(0xFFB45309);
+  static const Color statusWarningText = Color(0xFFB45309);
+  static const Color statusWarningBg = Color(0xFFFFFBEB);
+  static const Color statusWarningBorder = Color(0xFFFDE68A);
 
-  // Anomaly / Rejected / Error: High-contrast Coral-Red (#FF5A6E / #EF4444)
-  static const Color statusError = Color(0xFFFF5A6E);
-  static const Color statusErrorBg = Color(0x29EF4444);
-  static const Color statusErrorBorder = Color(0x80FF5A6E);
+  // Anomaly / Rejected / Error: Status Red (#DC2626) always paired with warning icon
+  static const Color statusError = Color(0xFFDC2626);
+  static const Color statusErrorText = Color(0xFFB91C1C);
+  static const Color statusErrorBg = Color(0xFFFEF2F2);
+  static const Color statusErrorBorder = Color(0xFFFECACA);
 
   // Informational
-  static const Color statusInfo = Color(0xFF38BDF8);
-  static const Color statusInfoBg = Color(0x2238BDF8);
-  static const Color statusInfoBorder = Color(0x5938BDF8);
+  static const Color statusInfo = Color(0xFF0369A1);
+  static const Color statusInfoBg = Color(0xFFF0F9FF);
+  static const Color statusInfoBorder = Color(0xFFBAE6FD);
 
-  // ── Sharp High-Contrast Typography Hierarchy ──
-  static const Color textPrimary = Color(0xFFFFFFFF); // Pure white (#FFFFFF) for headings & numbers
-  static const Color textSecondary = Color(0xFFCBD5E1); // Cool silver-grey (#CBD5E1)
-  static const Color textMuted = Color(0xFF94A3B8); // Muted silver-slate (#94A3B8)
-  static const Color textHint = Color(0xFF64748B); // Subtle slate hint
+  // High-Contrast Outdoor Daylight Typography
+  static const Color textPrimary = Color(0xFF0F172A); // 17.85:1 on white, 16.48:1 on #F4F6F8
+  static const Color textSecondary = Color(0xFF64748B); // 4.76:1 on white
+  static const Color textOnCanvas = Color(0xFF475569); // 6.99:1 on #F4F6F8, 7.58:1 on white
+  static const Color textMuted = Color(0xFF475569);
+  static const Color textHint = Color(0xFF64748B);
 
-  // ── Dividers & Outlines ──
-  static const Color outline = Color(0x2EFFFFFF);
-  static const Color outlineVariant = Color(0x1AFFFFFF);
-  static const Color divider = Color(0x1FFFFFFF);
+  // Dividers & Outlines
+  static const Color outline = Color(0xFFCBD5E1);
+  static const Color outlineVariant = Color(0xFFE2E8F0);
+  static const Color divider = Color(0xFFE2E8F0);
 }

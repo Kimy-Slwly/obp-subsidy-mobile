@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
 import '../../core/constants/app_typography.dart';
+import '../../core/localization/language_controller.dart';
 import '../../core/state/app_state.dart';
 import '../../models/notification_model.dart';
 import '../../models/quota_model.dart';
@@ -15,29 +16,28 @@ class NotificationsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Subscribe to LanguageScope for instant EN/BM switching
+    LanguageScope.of(context);
     final appState = AppStateScope.of(context);
     final user = appState.user;
 
     return Scaffold(
-      backgroundColor: Colors.transparent,
+      backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        title: const Text('Notifications'),
+        title: Text(context.tr('alerts_title')),
         actions: [
           TextButton.icon(
             icon: const Icon(Icons.done_all_rounded, size: 17.0),
-            label: const Text('Mark all as read'),
+            label: Text(context.tr('mark_all_read')),
             style: TextButton.styleFrom(
-              foregroundColor: AppColors.crimsonStart,
+              foregroundColor: AppColors.brandRedText,
             ),
             onPressed: () async {
               await appState.markAllNotificationsRead();
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                      'All notifications marked as read in Firestore.',
-                    ),
+                  SnackBar(
+                    content: Text(context.tr('all_marked_read_snack')),
                   ),
                 );
               }
@@ -84,7 +84,7 @@ class NotificationsScreen extends StatelessWidget {
                         builder: (context, vehSnap) {
                           final vehicle =
                               vehSnap.data ?? appState.assignedVehicle;
-                          return _buildPulseHeroCard(vehicle);
+                          return _buildPulseHeroCard(context, vehicle);
                         },
                       ),
                     ),
@@ -103,7 +103,7 @@ class NotificationsScreen extends StatelessWidget {
                                 child: Padding(
                                   padding: EdgeInsets.all(20.0),
                                   child: CircularProgressIndicator(
-                                    color: AppColors.crimsonStart,
+                                    color: AppColors.brandRed,
                                   ),
                                 ),
                               ),
@@ -119,12 +119,13 @@ class NotificationsScreen extends StatelessWidget {
                                   itemBuilder: (ctx, i) {
                                     final item = allNotifications[i];
                                     return _buildNotificationCard(
+                                      ctx,
                                       item,
                                       appState,
                                     );
                                   },
                                 )
-                              : _buildEmptyState(),
+                              : _buildEmptyState(context),
                     ),
 
                     const SizedBox(height: AppDimensions.lg),
@@ -135,7 +136,7 @@ class NotificationsScreen extends StatelessWidget {
                       ),
                       child: Center(
                         child: Text(
-                          'End of Alerts Feed • Synchronized with Cloud Firestore',
+                          context.tr('alerts_end_footer'),
                           style: AppTypography.caption.copyWith(
                             color: AppColors.textHint,
                           ),
@@ -153,13 +154,12 @@ class NotificationsScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildPulseHeroCard(VehicleModel vehicle) {
+  Widget _buildPulseHeroCard(BuildContext context, VehicleModel vehicle) {
     final percentUsed = vehicle.usagePercentage;
     final remaining = vehicle.remainingQuota;
     final resetDate = QuotaModel.formatNextResetDate();
 
     return ObpCard(
-      accentColor: AppColors.crimsonStart,
       padding: const EdgeInsets.all(AppDimensions.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -169,7 +169,10 @@ class NotificationsScreen extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  '${(percentUsed * 100).toStringAsFixed(0)}% Monthly Allowance Consumed',
+                  context.tr(
+                    'monthly_allowance_used',
+                    params: {'pct': (percentUsed * 100).toStringAsFixed(0)},
+                  ),
                   style: AppTypography.labelMd.copyWith(
                     color: AppColors.textPrimary,
                   ),
@@ -178,28 +181,42 @@ class NotificationsScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8.0),
-              percentUsed >= 0.75
-                  ? ObpStatusBadge.warning(label: 'HIGH USAGE')
-                  : ObpStatusBadge.verified(label: 'ACTIVE'),
+              Text(
+                percentUsed >= 0.75
+                    ? context.tr('high_usage')
+                    : context.tr('active'),
+                style: AppTypography.labelSm.copyWith(
+                  color: percentUsed >= 0.75
+                      ? AppColors.statusWarningText
+                      : AppColors.statusSuccessText,
+                ),
+              ),
             ],
           ),
           const SizedBox(height: AppDimensions.sm),
           ClipRRect(
-            borderRadius: BorderRadius.circular(AppDimensions.radiusFull),
+            borderRadius: BorderRadius.circular(4.0),
             child: SizedBox(
               height: 8.0,
               child: LinearProgressIndicator(
                 value: percentUsed,
-                backgroundColor: Colors.black.withValues(alpha: 0.35),
+                backgroundColor: AppColors.surfaceBorder,
                 valueColor: const AlwaysStoppedAnimation<Color>(
-                  AppColors.crimsonStart,
+                  AppColors.brandRed,
                 ),
               ),
             ),
           ),
           const SizedBox(height: AppDimensions.sm),
           Text(
-            'Remaining quota: ${remaining.toStringAsFixed(1)} L / ${vehicle.skdsQuotaLimit.toStringAsFixed(0)} L before reset on $resetDate.',
+            context.tr(
+              'remaining_before_reset',
+              params: {
+                'rem': remaining.toStringAsFixed(1),
+                'limit': vehicle.skdsQuotaLimit.toStringAsFixed(0),
+                'date': resetDate,
+              },
+            ),
             style: AppTypography.bodySm.copyWith(fontSize: 12.0),
           ),
         ],
@@ -207,7 +224,11 @@ class NotificationsScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildNotificationCard(NotificationModel item, AppState appState) {
+  Widget _buildNotificationCard(
+    BuildContext context,
+    NotificationModel item,
+    AppState appState,
+  ) {
     IconData icon;
     Color iconColor;
     Color iconBg;
@@ -220,7 +241,7 @@ class NotificationsScreen extends StatelessWidget {
         iconColor = AppColors.statusError;
         iconBg = AppColors.statusErrorBg;
         iconBorder = AppColors.statusErrorBorder;
-        statusPill = ObpStatusBadge.anomaly(label: 'Alert');
+        statusPill = ObpStatusBadge.anomaly(label: context.tr('status_alert'));
         break;
       case NotificationPriority.normal:
         if (item.category == NotificationCategory.maintenance) {
@@ -228,29 +249,29 @@ class NotificationsScreen extends StatelessWidget {
           iconColor = AppColors.statusWarning;
           iconBg = AppColors.statusWarningBg;
           iconBorder = AppColors.statusWarningBorder;
-          statusPill = ObpStatusBadge.warning(label: 'Pending');
+          statusPill =
+              ObpStatusBadge.warning(label: context.tr('status_pending'));
         } else {
           icon = Icons.check_circle_rounded;
           iconColor = AppColors.statusSuccess;
           iconBg = AppColors.statusSuccessBg;
           iconBorder = AppColors.statusSuccessBorder;
-          statusPill = ObpStatusBadge.verified(label: 'Logged');
+          statusPill =
+              ObpStatusBadge.verified(label: context.tr('status_logged'));
         }
         break;
       case NotificationPriority.low:
         icon = Icons.info_outline_rounded;
-        iconColor = AppColors.crimsonStart;
-        iconBg = Colors.white.withValues(alpha: 0.08);
-        iconBorder = AppColors.surfaceBorder;
-        statusPill = ObpStatusBadge.neutral(label: 'Info');
+        iconColor = AppColors.brandRed;
+        iconBg = AppColors.brandRedSoft;
+        iconBorder = AppColors.brandRedBorder;
+        statusPill = ObpStatusBadge.neutral(label: context.tr('status_info'));
         break;
     }
 
     return ObpCard(
       border: Border.all(
-        color: item.isRead
-            ? AppColors.surfaceBorder
-            : AppColors.crimsonStart.withValues(alpha: 0.5),
+        color: item.isRead ? AppColors.surfaceBorder : AppColors.brandRed,
         width: 1.0,
       ),
       onTap: () {
@@ -311,24 +332,26 @@ class NotificationsScreen extends StatelessWidget {
                             height: 7.0,
                             margin: const EdgeInsets.only(right: 6.0),
                             decoration: const BoxDecoration(
-                              color: AppColors.crimsonStart,
+                              color: AppColors.brandRed,
                               shape: BoxShape.circle,
                             ),
                           ),
                         Text(
                           item.timeAgo,
                           style: AppTypography.caption.copyWith(
-                            color: AppColors.textMuted,
+                            color: AppColors.textSecondary,
                           ),
                         ),
                       ],
                     ),
                     Text(
-                      item.isRead ? 'Read' : 'Tap to mark read',
+                      item.isRead
+                          ? context.tr('read_label')
+                          : context.tr('tap_mark_read'),
                       style: AppTypography.caption.copyWith(
                         color: item.isRead
-                            ? AppColors.textHint
-                            : AppColors.crimsonStart,
+                            ? AppColors.textSecondary
+                            : AppColors.brandRedText,
                         fontWeight:
                             item.isRead ? FontWeight.w500 : FontWeight.w700,
                       ),
@@ -343,7 +366,7 @@ class NotificationsScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildEmptyState() {
+  Widget _buildEmptyState(BuildContext context) {
     return ObpCard(
       padding: const EdgeInsets.all(AppDimensions.xl),
       child: Center(
@@ -355,10 +378,13 @@ class NotificationsScreen extends StatelessWidget {
               color: AppColors.textMuted,
             ),
             const SizedBox(height: AppDimensions.md),
-            const Text('No Notifications', style: AppTypography.headlineMd),
+            Text(
+              context.tr('no_notifications_title'),
+              style: AppTypography.headlineMd,
+            ),
             const SizedBox(height: 4.0),
             Text(
-              'You have no notifications in Cloud Firestore yet.',
+              context.tr('no_notifications_desc'),
               style: AppTypography.bodySm.copyWith(color: AppColors.textMuted),
               textAlign: TextAlign.center,
             ),

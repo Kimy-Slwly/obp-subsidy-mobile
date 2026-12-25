@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
 import '../../core/constants/app_typography.dart';
+import '../../core/localization/language_controller.dart';
 import '../../core/router/app_routes.dart';
 import '../../core/state/app_state.dart';
 import '../../services/auth_service.dart';
@@ -37,17 +38,17 @@ class _LoginScreenState extends State<LoginScreen> {
       case 'user-not-found':
       case 'invalid-credential':
       case 'wrong-password':
-        return 'Invalid email/Driver ID or password. Please verify your credentials.';
+        return tr('login_err_invalid');
       case 'invalid-email':
-        return 'The email address format is invalid.';
+        return tr('login_err_email_format');
       case 'user-disabled':
-        return 'This driver account has been disabled. Contact Dispatch HQ.';
+        return tr('login_err_disabled');
       case 'too-many-requests':
-        return 'Too many failed attempts. Please wait a moment and try again.';
+        return tr('login_err_too_many');
       case 'network-request-failed':
-        return 'Network error. Please check your internet connection.';
+        return tr('login_err_network');
       default:
-        return e.message ?? 'Authentication failed (${e.code}).';
+        return e.message ?? tr('login_err_generic', params: {'code': e.code});
     }
   }
 
@@ -86,7 +87,9 @@ class _LoginScreenState extends State<LoginScreen> {
       setState(() => _errorMessage = cleanError);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Login failed: $cleanError'),
+          content: Text(
+            tr('login_failed_prefix', params: {'error': cleanError}),
+          ),
           backgroundColor: AppColors.statusError,
         ),
       );
@@ -120,8 +123,8 @@ class _LoginScreenState extends State<LoginScreen> {
             size: 28.0,
           ),
         ),
-        title: const Text(
-          'Driver Cabin Access Only',
+        title: Text(
+          ctx.tr('login_role_denied_title'),
           style: AppTypography.headlineMd,
           textAlign: TextAlign.center,
         ),
@@ -132,7 +135,7 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
         actions: [
           ObpButton(
-            label: 'Understood',
+            label: ctx.tr('understood'),
             onPressed: () => Navigator.of(ctx).pop(),
           ),
         ],
@@ -142,6 +145,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    LanguageScope.of(context);
     return Scaffold(
       backgroundColor: AppColors.background,
       body: AmbientGlassBackground(
@@ -181,19 +185,12 @@ class _LoginScreenState extends State<LoginScreen> {
           constraints: const BoxConstraints(maxWidth: 240.0),
           padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 10.0),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppColors.surfaceCard,
             borderRadius: BorderRadius.circular(AppDimensions.radiusLg),
             border: Border.all(
-              color: Colors.white.withValues(alpha: 0.35),
+              color: AppColors.surfaceBorder,
               width: 1.0,
             ),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.crimsonMid.withValues(alpha: 0.25),
-                blurRadius: 24.0,
-                offset: const Offset(0, 6),
-              ),
-            ],
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(AppDimensions.radiusSm),
@@ -216,14 +213,14 @@ class _LoginScreenState extends State<LoginScreen> {
                       children: [
                         Icon(
                           Icons.local_shipping_rounded,
-                          color: AppColors.crimsonMid,
+                          color: AppColors.brandRed,
                         ),
                         SizedBox(width: 8.0),
                         Text(
                           'OBP LOGISTICS',
                           style: TextStyle(
                             fontWeight: FontWeight.w800,
-                            color: AppColors.crimsonMid,
+                            color: AppColors.textPrimary,
                             letterSpacing: 0.8,
                           ),
                         ),
@@ -236,15 +233,15 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ),
         const SizedBox(height: AppDimensions.md),
-        const Text(
-          'OBP Driver Hub',
+        Text(
+          context.tr('app_title'),
           style: AppTypography.headlineLg,
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: AppDimensions.xs),
         Text(
-          'Targeted Fuel Subsidy & Fleet Access',
-          style: AppTypography.bodySm.copyWith(color: AppColors.textSecondary),
+          context.tr('login_subtitle'),
+          style: AppTypography.bodySm.copyWith(color: AppColors.textOnCanvas),
           textAlign: TextAlign.center,
         ),
       ],
@@ -252,84 +249,43 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Widget _buildStatusTag() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 6.0),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(AppDimensions.radiusFull),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.16),
-          width: 1.0,
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const ObpPulseDot(color: AppColors.statusSuccess, size: 8.0),
-          const SizedBox(width: 8.0),
-          Flexible(
-            child: Text(
-              'Firebase Live • Lorry Driver Portal',
-              style: AppTypography.labelSm.copyWith(
-                color: AppColors.textSecondary,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const ObpPulseDot(color: AppColors.statusSuccess, size: 8.0),
+        const SizedBox(width: 8.0),
+        Flexible(
+          child: Text(
+            context.tr('login_portal_tag'),
+            style: AppTypography.labelSm.copyWith(
+              color: AppColors.textOnCanvas,
             ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
   Widget _buildLoginCard() {
     return GlassCard(
-      accentColor: AppColors.crimsonStart,
       padding: const EdgeInsets.all(AppDimensions.lg),
       child: Form(
         key: _formKey,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Expanded(
-                  child: Text(
-                    'Operator Sign In',
-                    style: AppTypography.headlineMd,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10.0,
-                    vertical: 4.0,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.crimsonMid.withValues(alpha: 0.18),
-                    borderRadius:
-                        BorderRadius.circular(AppDimensions.radiusFull),
-                    border: Border.all(
-                      color: AppColors.crimsonStart.withValues(alpha: 0.45),
-                      width: 1.0,
-                    ),
-                  ),
-                  child: Text(
-                    'SKDS 2.0',
-                    style: AppTypography.labelSm.copyWith(
-                      color: AppColors.primary,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
+            Text(
+              context.tr('login_title'),
+              style: AppTypography.headlineMd,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
             const SizedBox(height: 4.0),
             Text(
-              'Sign in with your registered email or username (role: lorry_driver)',
-              style: AppTypography.bodySm.copyWith(color: AppColors.textMuted),
+              context.tr('login_desc'),
+              style: AppTypography.bodySm,
             ),
             const SizedBox(height: AppDimensions.md),
 
@@ -369,37 +325,40 @@ class _LoginScreenState extends State<LoginScreen> {
               const SizedBox(height: AppDimensions.md),
             ],
 
-            const Text('Email or Username', style: AppTypography.labelMd),
+            Text(context.tr('login_email_label'), style: AppTypography.labelMd),
             const SizedBox(height: AppDimensions.sm),
             TextFormField(
               controller: _usernameController,
               keyboardType: TextInputType.emailAddress,
               autocorrect: false,
               style: AppTypography.bodyMd.copyWith(color: AppColors.textPrimary),
-              decoration: const InputDecoration(
-                hintText: 'driver@obp.com.my',
-                prefixIcon: Icon(
+              decoration: InputDecoration(
+                hintText: context.tr('login_email_hint'),
+                prefixIcon: const Icon(
                   Icons.person_outline_rounded,
                   color: AppColors.textMuted,
                 ),
               ),
               validator: (val) {
                 if (val == null || val.trim().isEmpty) {
-                  return 'Please enter your email or username';
+                  return context.tr('login_email_required');
                 }
                 return null;
               },
             ),
             const SizedBox(height: AppDimensions.md),
 
-            const Text('Password', style: AppTypography.labelMd),
+            Text(
+              context.tr('login_password_label'),
+              style: AppTypography.labelMd,
+            ),
             const SizedBox(height: AppDimensions.sm),
             TextFormField(
               controller: _passwordController,
               obscureText: _obscurePassword,
               style: AppTypography.bodyMd.copyWith(color: AppColors.textPrimary),
               decoration: InputDecoration(
-                hintText: 'Enter password',
+                hintText: context.tr('login_password_hint'),
                 prefixIcon: const Icon(
                   Icons.lock_outline_rounded,
                   color: AppColors.textMuted,
@@ -417,7 +376,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               validator: (val) {
                 if (val == null || val.trim().isEmpty) {
-                  return 'Please enter your password';
+                  return context.tr('login_password_required');
                 }
                 return null;
               },
@@ -425,7 +384,7 @@ class _LoginScreenState extends State<LoginScreen> {
             const SizedBox(height: AppDimensions.lg),
 
             ObpButton(
-              label: 'Login to Cabin',
+              label: context.tr('login_cta'),
               icon: Icons.login_rounded,
               height: AppDimensions.buttonHeight,
               isLoading: _isLoading,
@@ -451,20 +410,20 @@ class _LoginScreenState extends State<LoginScreen> {
               color: AppColors.textMuted,
             ),
             Text(
-              'Dispatch HQ:',
+              context.tr('login_dispatch_hq'),
               style: AppTypography.bodySm.copyWith(color: AppColors.textMuted),
             ),
             Text(
               '+60 7-251 8899',
               style: AppTypography.labelMd.copyWith(
-                color: AppColors.crimsonStart,
+                color: AppColors.brandRedText,
               ),
             ),
           ],
         ),
         const SizedBox(height: 6.0),
         Text(
-          'Protected under SKDS 2.0 Ministry Compliance Engine',
+          context.tr('login_compliance_note'),
           style: AppTypography.caption.copyWith(color: AppColors.textHint),
           textAlign: TextAlign.center,
         ),

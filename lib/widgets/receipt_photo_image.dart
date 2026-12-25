@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../core/constants/app_colors.dart';
 import '../core/constants/app_dimensions.dart';
 import '../core/constants/app_typography.dart';
+import '../core/localization/language_controller.dart';
 
 /// Displays `receiptPhoto` from Firestore:
 /// - If it starts with `"data:image"`, strips the prefix and renders with `Image.memory(base64Decode(...))`
@@ -43,13 +44,13 @@ class ReceiptPhotoImage extends StatelessWidget {
     final clean = receiptPhoto.trim();
 
     if (clean.isEmpty) {
-      return _buildPlaceholder('No photo attached');
+      return _buildPlaceholder(context.tr('photo_none'));
     }
 
     if (clean.startsWith('data:image')) {
       final bytes = decodeDataUri(clean);
       if (bytes == null) {
-        return _buildPlaceholder('Invalid Base64 image data');
+        return _buildPlaceholder(context.tr('photo_invalid'));
       }
       return ClipRRect(
         borderRadius: radius,
@@ -60,7 +61,7 @@ class ReceiptPhotoImage extends StatelessWidget {
           fit: fit,
           gaplessPlayback: true,
           errorBuilder: (ctx, err, stack) =>
-              _buildPlaceholder('Unable to decode image'),
+              _buildPlaceholder(ctx.tr('photo_decode_err')),
         ),
       );
     }
@@ -73,7 +74,7 @@ class ReceiptPhotoImage extends StatelessWidget {
         height: height,
         fit: fit,
         errorBuilder: (ctx, err, stack) =>
-            _buildPlaceholder('Image unavailable'),
+            _buildPlaceholder(ctx.tr('photo_unavailable')),
       ),
     );
   }
@@ -83,10 +84,10 @@ class ReceiptPhotoImage extends StatelessWidget {
       width: width ?? double.infinity,
       height: height ?? 140.0,
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.35),
+        color: AppColors.surfaceContainerLow,
         borderRadius:
             borderRadius ?? BorderRadius.circular(AppDimensions.radiusMd),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+        border: Border.all(color: AppColors.surfaceBorder),
       ),
       alignment: Alignment.center,
       child: Column(
