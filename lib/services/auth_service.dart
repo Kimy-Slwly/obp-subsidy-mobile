@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../core/localization/language_controller.dart';
 import '../models/user_model.dart';
 import 'firebase_service.dart';
 
@@ -98,9 +99,7 @@ class AuthService {
     if (userModel == null) {
       await _auth.signOut();
       _currentUser = null;
-      throw const UnauthorizedRoleException(
-        'Access Denied: No driver profile found in Firestore users collection for this account.',
-      );
+      throw UnauthorizedRoleException(tr('auth_err_no_profile'));
     }
 
     if (!userModel.isDriver) {
@@ -110,7 +109,7 @@ class AuthService {
       await _auth.signOut();
       _currentUser = null;
       throw UnauthorizedRoleException(
-        'Access Denied: Account role "${userModel.role}" is not authorized. Only accounts with role "lorry_driver" can sign in to the OBP Driver Hub.',
+        tr('auth_err_unauthorized_role', params: {'role': userModel.role}),
       );
     }
 
@@ -182,6 +181,95 @@ class AuthService {
       debugPrint('[AuthService] Error fetching users/$uid: $e');
     }
     return null;
+  }
+
+  /// Submits a Manager-Assisted password reset request to Firestore `passwordResetRequests`.
+  Future<void> submitPasswordResetRequest(String emailOrDriverId) async {
+    if (!FirebaseService.isInitialized) {
+      await FirebaseService.initialize();
+    }
+
+    final cleanInput = emailOrDriverId.trim();
+    if (cleanInput.isEmpty) {
+      throw Exception('Email or Driver ID is required.');
+    }
+
+    String resolvedEmail = cleanInput;
+    if (!cleanInput.contains('@')) {
+      try {
+        final byUsername = await _firestore
+            .collection('users')
+            .where('username', isEqualTo: cleanInput)
+            .limit(1)
+            .get();
+        if (byUsername.docs.isNotEmpty) {
+          final found = (byUsername.docs.first.data()['email'] as String?)?.trim();
+          if (found != null && found.isNotEmpty) {
+            resolvedEmail = found;
+          }
+        } else {
+          final byDriverId = await _firestore
+              .collection('users')
+              .where('driverID', isEqualTo: cleanInput)
+              .limit(1)
+              .get();
+          if (byDriverId.docs.isNotEmpty) {
+            final found = (byDriverId.docs.first.data()['email'] as String?)?.trim();
+            if (found != null && found.isNotEmpty) {
+              resolvedEmail = found;
+            }
+          }
+        }
+      } catch (e) {
+        debugPrint('[AuthService] Reset identifier lookup fallback: $e');
+      }
+    }
+
+    await _firestore.collection('passwordResetRequests').add({
+      'email': resolvedEmail,
+      'status': 'Pending',
+      'requestedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  /// Updates the signed-in Firebase user's password and clears `mustChangePassword` in `users/{uid}`.
+  Future<void> completeForcedPasswordChange(String newPassword) async {
+    if (!FirebaseService.isInitialized) {
+      await FirebaseService.initialize();
+    }
+
+    final User? firebaseUser = _auth.currentUser;
+    if (firebaseUser == null) {
+      throw Exception(tr('auth_err_no_session'));
+    }
+
+    await firebaseUser.updatePassword(newPassword);
+
+    final docRef = _firestore.collection('users').doc(firebaseUser.uid);
+    final docSnap = await docRef.get();
+    if (docSnap.exists) {
+      await docRef.update({'mustChangePassword': false});
+    } else {
+      final byUserId = await _firestore
+          .collection('users')
+          .where('userID', isEqualTo: firebaseUser.uid)
+          .limit(1)
+          .get();
+      if (byUserId.docs.isNotEmpty) {
+        await byUserId.docs.first.reference.update({
+          'mustChangePassword': false,
+        });
+      } else {
+        await docRef.set(
+          {'mustChangePassword': false},
+          SetOptions(merge: true),
+        );
+      }
+    }
+
+    if (_currentUser != null) {
+      _currentUser = _currentUser!.copyWith(mustChangePassword: false);
+    }
   }
 
   Future<void> signOut() async {

@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../core/localization/language_controller.dart';
 
 enum NotificationCategory {
   all('All'),
@@ -73,23 +74,31 @@ class NotificationModel {
 
   String get title {
     final t = type.trim().toLowerCase();
-    if (t.contains('anomaly')) return 'Anomaly Alert';
-    if (t.contains('approved')) return 'Fuel Claim Approved';
-    if (t.contains('rejected')) return 'Fuel Claim Rejected';
+    if (t.contains('anomaly')) return tr('notif_title_anomaly');
+    if (t.contains('approved')) return tr('notif_title_approved');
+    if (t.contains('rejected')) return tr('notif_title_rejected');
     if (t.contains('claim')) {
-      return claimID.isNotEmpty ? 'Fuel Claim • $claimID' : 'Fuel Claim Update';
+      return claimID.isNotEmpty
+          ? tr('notif_title_claim_id', params: {'id': claimID})
+          : tr('notif_title_claim_update');
     }
-    if (t.contains('quota')) return 'SKDS Quota Notice';
-    if (t.contains('maint')) return 'Fleet Maintenance';
-    return type.isNotEmpty ? type : 'Fleet Notification';
+    if (t.contains('quota')) return tr('notif_title_quota');
+    if (t.contains('maint')) return tr('notif_title_maintenance');
+    return type.isNotEmpty ? type : tr('notif_title_default');
   }
 
   String get timeAgo {
     final diff = DateTime.now().difference(dateSent);
-    if (diff.inMinutes < 1) return 'Just now';
-    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
-    if (diff.inHours < 24) return '${diff.inHours}h ago';
-    if (diff.inDays < 7) return '${diff.inDays}d ago';
+    if (diff.inMinutes < 1) return tr('time_just_now');
+    if (diff.inMinutes < 60) {
+      return tr('time_m_ago', params: {'n': '${diff.inMinutes}'});
+    }
+    if (diff.inHours < 24) {
+      return tr('time_h_ago', params: {'n': '${diff.inHours}'});
+    }
+    if (diff.inDays < 7) {
+      return tr('time_d_ago', params: {'n': '${diff.inDays}'});
+    }
     return '${dateSent.day.toString().padLeft(2, '0')}/${dateSent.month.toString().padLeft(2, '0')}/${dateSent.year}';
   }
 

@@ -6,6 +6,7 @@ import 'core/localization/language_controller.dart';
 import 'core/router/app_router.dart';
 import 'core/state/app_state.dart';
 import 'core/theme/app_theme.dart';
+import 'screens/login/create_new_password_screen.dart';
 import 'screens/login/login_screen.dart';
 import 'screens/shell/main_shell_screen.dart';
 import 'services/firebase_service.dart';
@@ -114,6 +115,9 @@ class _ObpSubsidyAppState extends State<ObpSubsidyApp> {
     }
 
     if (_appState.isAuthenticated) {
+      if (_appState.mustChangePassword) {
+        return const CreateNewPasswordScreen();
+      }
       return const MainShellScreen();
     }
 

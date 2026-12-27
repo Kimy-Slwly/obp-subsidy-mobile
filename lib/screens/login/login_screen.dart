@@ -1,5 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:local_auth/local_auth.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
 import '../../core/constants/app_typography.dart';
@@ -24,7 +26,118 @@ class _LoginScreenState extends State<LoginScreen> {
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
   bool _isLoading = false;
+  bool _isBiometricLoading = false;
+  bool _canUseBiometricLogin = false;
+  bool _hasFaceBiometric = false;
+  bool _hasFingerprintBiometric = false;
+  String? _savedBiometricAccount;
   String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkBiometricAvailability();
+    });
+  }
+
+  Future<void> _checkBiometricAvailability() async {
+    if (!mounted) return;
+    final bio = AppStateScope.of(context).biometricService;
+    final canUse = await bio.canUseSavedBiometricLogin();
+    if (!mounted) return;
+
+    if (!canUse) {
+      setState(() {
+        _canUseBiometricLogin = false;
+        _savedBiometricAccount = null;
+      });
+      return;
+    }
+
+    final types = await bio.getAvailableBiometrics();
+    final savedLabel = await bio.getSavedAccountLabel();
+    if (!mounted) return;
+
+    setState(() {
+      _canUseBiometricLogin = true;
+      _hasFaceBiometric = types.contains(BiometricType.face);
+      _hasFingerprintBiometric = types.contains(BiometricType.fingerprint) ||
+          types.contains(BiometricType.strong);
+      _savedBiometricAccount = savedLabel;
+    });
+  }
+
+  Future<void> _handleBiometricLogin() async {
+    if (_isLoading || _isBiometricLoading) return;
+    setState(() {
+      _errorMessage = null;
+      _isBiometricLoading = true;
+    });
+
+    try {
+      final appState = AppStateScope.of(context);
+      await appState.loginWithBiometrics(
+        localizedReason: tr('bio_prompt_login'),
+      );
+
+      if (!mounted) return;
+      Navigator.of(context).pushReplacementNamed(
+        appState.mustChangePassword
+            ? AppRoutes.forceChangePassword
+            : AppRoutes.shell,
+      );
+    } on BiometricLoginException catch (e) {
+      if (!mounted) return;
+      final msg = e.code == 'cancelled'
+          ? tr('bio_cancelled_snack')
+          : (e.code == 'unavailable'
+              ? tr('bio_unavailable_snack')
+              : tr('bio_failed_snack'));
+      setState(() => _errorMessage = msg);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(msg),
+          backgroundColor: AppColors.statusWarning,
+        ),
+      );
+    } on UnauthorizedRoleException catch (e) {
+      if (!mounted) return;
+      setState(() => _errorMessage = e.message);
+      _showRoleDeniedDialog(e.message);
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      final bool isInvalidCred = e.code == 'invalid-credential' ||
+          e.code == 'wrong-password' ||
+          e.code == 'user-not-found';
+      final msg = isInvalidCred
+          ? tr('bio_credentials_expired')
+          : _formatFirebaseAuthError(e);
+      setState(() => _errorMessage = msg);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(msg),
+          backgroundColor: AppColors.statusError,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      final cleanError = e.toString().replaceFirst('Exception: ', '');
+      setState(() => _errorMessage = cleanError);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            tr('login_failed_prefix', params: {'error': cleanError}),
+          ),
+          backgroundColor: AppColors.statusError,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isBiometricLoading = false);
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -65,8 +178,15 @@ class _LoginScreenState extends State<LoginScreen> {
         _passwordController.text,
       );
 
+      // Trigger Android / Google Password Manager save prompt when appropriate
+      TextInput.finishAutofillContext(shouldSave: !appState.mustChangePassword);
+
       if (!mounted) return;
-      Navigator.of(context).pushReplacementNamed(AppRoutes.shell);
+      Navigator.of(context).pushReplacementNamed(
+        appState.mustChangePassword
+            ? AppRoutes.forceChangePassword
+            : AppRoutes.shell,
+      );
     } on UnauthorizedRoleException catch (e) {
       if (!mounted) return;
       setState(() => _errorMessage = e.message);
@@ -268,14 +388,170 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
+  Future<void> _showForgotPasswordDialog() async {
+    final controller = TextEditingController(
+      text: _usernameController.text.trim(),
+    );
+    bool isSubmitting = false;
+    String? dialogError;
+
+    final bool? sent = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: AppColors.surfaceCard,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppDimensions.radiusLg),
+            side: const BorderSide(color: AppColors.surfaceBorder),
+          ),
+          title: Text(
+            ctx.tr('forgot_pwd_dialog_title'),
+            style: AppTypography.headlineMd,
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                ctx.tr('forgot_pwd_dialog_body'),
+                style: AppTypography.bodySm,
+              ),
+              const SizedBox(height: AppDimensions.md),
+              TextField(
+                controller: controller,
+                keyboardType: TextInputType.emailAddress,
+                autocorrect: false,
+                autofocus: true,
+                enabled: !isSubmitting,
+                style: AppTypography.bodyMd.copyWith(
+                  color: AppColors.textPrimary,
+                ),
+                decoration: InputDecoration(
+                  hintText: ctx.tr('login_email_hint'),
+                  errorText: dialogError,
+                  prefixIcon: const Icon(
+                    Icons.mail_outline_rounded,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: isSubmitting ? null : () => Navigator.of(ctx).pop(false),
+              child: Text(ctx.tr('cancel')),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.brandRed,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(120.0, 48.0),
+              ),
+              onPressed: isSubmitting
+                  ? null
+                  : () async {
+                      final input = controller.text.trim();
+                      if (input.isEmpty) {
+                        setDialogState(
+                          () => dialogError = ctx.tr('login_email_required'),
+                        );
+                        return;
+                      }
+                      setDialogState(() {
+                        isSubmitting = true;
+                        dialogError = null;
+                      });
+                      try {
+                        await AppStateScope.of(context)
+                            .submitPasswordResetRequest(input);
+                        if (ctx.mounted) {
+                          Navigator.of(ctx).pop(true);
+                        }
+                      } catch (e) {
+                        final clean =
+                            e.toString().replaceFirst('Exception: ', '');
+                        if (ctx.mounted) {
+                          setDialogState(() {
+                            isSubmitting = false;
+                            dialogError = ctx.tr(
+                              'forgot_pwd_failed',
+                              params: {'error': clean},
+                            );
+                          });
+                        }
+                      }
+                    },
+              child: isSubmitting
+                  ? const SizedBox(
+                      width: 18.0,
+                      height: 18.0,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.0,
+                        color: Colors.white,
+                      ),
+                    )
+                  : Text(ctx.tr('forgot_pwd_submit')),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    controller.dispose();
+
+    if (sent == true && mounted) {
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: AppColors.surfaceCard,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppDimensions.radiusLg),
+            side: const BorderSide(color: AppColors.surfaceBorder),
+          ),
+          icon: Container(
+            width: 52.0,
+            height: 52.0,
+            decoration: const BoxDecoration(
+              color: AppColors.statusSuccessBg,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.check_circle_outline_rounded,
+              color: AppColors.statusSuccess,
+              size: 28.0,
+            ),
+          ),
+          title: Text(
+            ctx.tr('forgot_pwd_sent_title'),
+            style: AppTypography.headlineMd,
+            textAlign: TextAlign.center,
+          ),
+          content: Text(
+            ctx.tr('forgot_pwd_sent_body'),
+            style: AppTypography.bodyMd,
+            textAlign: TextAlign.center,
+          ),
+          actions: [
+            ObpButton(
+              label: ctx.tr('understood'),
+              onPressed: () => Navigator.of(ctx).pop(),
+            ),
+          ],
+        ),
+      );
+    }
+  }
+
   Widget _buildLoginCard() {
     return GlassCard(
       padding: const EdgeInsets.all(AppDimensions.lg),
-      child: Form(
-        key: _formKey,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+      child: AutofillGroup(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
             Text(
               context.tr('login_title'),
               style: AppTypography.headlineMd,
@@ -331,6 +607,11 @@ class _LoginScreenState extends State<LoginScreen> {
               controller: _usernameController,
               keyboardType: TextInputType.emailAddress,
               autocorrect: false,
+              autofillHints: const [
+                AutofillHints.email,
+                AutofillHints.username,
+              ],
+              textInputAction: TextInputAction.next,
               style: AppTypography.bodyMd.copyWith(color: AppColors.textPrimary),
               decoration: InputDecoration(
                 hintText: context.tr('login_email_hint'),
@@ -356,6 +637,9 @@ class _LoginScreenState extends State<LoginScreen> {
             TextFormField(
               controller: _passwordController,
               obscureText: _obscurePassword,
+              autofillHints: const [AutofillHints.password],
+              textInputAction: TextInputAction.done,
+              onFieldSubmitted: (_) => _handleLogin(),
               style: AppTypography.bodyMd.copyWith(color: AppColors.textPrimary),
               decoration: InputDecoration(
                 hintText: context.tr('login_password_hint'),
@@ -381,16 +665,133 @@ class _LoginScreenState extends State<LoginScreen> {
                 return null;
               },
             ),
-            const SizedBox(height: AppDimensions.lg),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: (_isLoading || _isBiometricLoading)
+                    ? null
+                    : _showForgotPasswordDialog,
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.brandRedText,
+                  minimumSize: const Size(48.0, 48.0),
+                  padding: const EdgeInsets.symmetric(horizontal: 4.0),
+                ),
+                child: Text(
+                  context.tr('forgot_password_btn'),
+                  style: AppTypography.labelSm.copyWith(
+                    color: AppColors.brandRedText,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: AppDimensions.sm),
 
             ObpButton(
               label: context.tr('login_cta'),
               icon: Icons.login_rounded,
               height: AppDimensions.buttonHeight,
               isLoading: _isLoading,
-              onPressed: _handleLogin,
+              onPressed: _isBiometricLoading ? null : _handleLogin,
             ),
+
+            if (_canUseBiometricLogin) ...[
+              const SizedBox(height: AppDimensions.md),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Divider(height: 1.0, color: AppColors.divider),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10.0),
+                    child: Text(
+                      context.tr('bio_or_divider'),
+                      style: AppTypography.caption,
+                    ),
+                  ),
+                  const Expanded(
+                    child: Divider(height: 1.0, color: AppColors.divider),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppDimensions.md),
+              SizedBox(
+                width: double.infinity,
+                height: AppDimensions.buttonHeight,
+                child: OutlinedButton(
+                  onPressed: (_isLoading || _isBiometricLoading)
+                      ? null
+                      : _handleBiometricLogin,
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: AppColors.surfaceCard,
+                    foregroundColor: AppColors.textPrimary,
+                    side: const BorderSide(
+                      color: AppColors.outline,
+                      width: 1.0,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius:
+                          BorderRadius.circular(AppDimensions.radiusLg),
+                    ),
+                  ),
+                  child: _isBiometricLoading
+                      ? const SizedBox(
+                          width: 20.0,
+                          height: 20.0,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.2,
+                            color: AppColors.brandRed,
+                          ),
+                        )
+                      : Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              (_hasFaceBiometric && !_hasFingerprintBiometric)
+                                  ? Icons.face_rounded
+                                  : Icons.fingerprint_rounded,
+                              size: 22.0,
+                              color: AppColors.brandRed,
+                            ),
+                            const SizedBox(width: 8.0),
+                            Flexible(
+                              child: Text(
+                                (_hasFaceBiometric && !_hasFingerprintBiometric)
+                                    ? context.tr('bio_login_btn_face')
+                                    : (_hasFingerprintBiometric &&
+                                            !_hasFaceBiometric
+                                        ? context
+                                            .tr('bio_login_btn_fingerprint')
+                                        : context.tr('bio_login_btn')),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.labelMd.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                ),
+              ),
+              if (_savedBiometricAccount != null &&
+                  _savedBiometricAccount!.isNotEmpty) ...[
+                const SizedBox(height: 6.0),
+                Center(
+                  child: Text(
+                    context.tr(
+                      'bio_saved_as',
+                      params: {'account': _savedBiometricAccount!},
+                    ),
+                    style: AppTypography.caption,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ],
           ],
+        ),
         ),
       ),
     );

@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../core/localization/language_controller.dart';
 
 enum ClaimStatus {
   approved('Approved'),
@@ -115,25 +116,11 @@ class FuelClaimModel {
 
   String get formattedDate {
     final day = dateSubmitted.day.toString().padLeft(2, '0');
-    const monthNames = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
-    final month = monthNames[dateSubmitted.month - 1];
+    final month = tr('month_${dateSubmitted.month}');
     final year = dateSubmitted.year;
     final hour = dateSubmitted.hour.toString().padLeft(2, '0');
     final minute = dateSubmitted.minute.toString().padLeft(2, '0');
-    return '$day $month $year • $hour:$minute';
+    return '$day $month $year · $hour:$minute';
   }
 
   static DateTime _parseDateTime(dynamic raw) {

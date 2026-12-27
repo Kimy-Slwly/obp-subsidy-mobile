@@ -1,3 +1,5 @@
+import '../core/localization/language_controller.dart';
+
 class QuotaModel {
   static const double fleetMonthlyPoolLimit = 5400.0;
   static const double defaultSubsidizedRate = 2.15;
@@ -26,20 +28,6 @@ class QuotaModel {
       monthlyLimit > 0 ? ((currentBalance / monthlyLimit) * 100).clamp(0.0, 100.0) : 0.0;
 
   static String formatNextResetDate([DateTime? referenceDate]) {
-    const monthNames = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
     final now = referenceDate ?? DateTime.now();
     int nextMonth = now.month + 1;
     int nextYear = now.year;
@@ -47,7 +35,7 @@ class QuotaModel {
       nextMonth = 1;
       nextYear += 1;
     }
-    return '1 ${monthNames[nextMonth - 1]} $nextYear';
+    return '1 ${tr('month_$nextMonth')} $nextYear';
   }
 
   static int calcDaysRemaining([DateTime? referenceDate]) {

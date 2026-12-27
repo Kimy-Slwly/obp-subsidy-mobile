@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'app_routes.dart';
 import 'route_transitions.dart';
+import '../../screens/login/create_new_password_screen.dart';
 import '../../screens/login/login_screen.dart';
 import '../../screens/shell/main_shell_screen.dart';
 import '../../screens/claim/new_fuel_claim_screen.dart';
@@ -14,6 +15,12 @@ abstract final class AppRouter {
       case AppRoutes.login:
         return FadeThroughPageRoute(
           page: const LoginScreen(),
+          settings: settings,
+        );
+
+      case AppRoutes.forceChangePassword:
+        return FadeThroughPageRoute(
+          page: const CreateNewPasswordScreen(),
           settings: settings,
         );
 

@@ -1,4 +1,6 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
 import '../../core/constants/app_typography.dart';
@@ -414,24 +416,7 @@ class DriverProfileScreen extends StatelessWidget {
             activeTrackColor: AppColors.brandRed,
             activeThumbColor: Colors.white,
             contentPadding: EdgeInsets.zero,
-            onChanged: (val) => appState.toggleBiometrics(val),
-          ),
-          const Divider(height: 14.0),
-
-          SwitchListTile(
-            title: Text(
-              context.tr('pref_autoflash_title'),
-              style: AppTypography.bodyMd,
-            ),
-            subtitle: Text(
-              context.tr('pref_autoflash_sub'),
-              style: AppTypography.caption,
-            ),
-            value: prefs.autoFlashEnabled,
-            activeTrackColor: AppColors.brandRed,
-            activeThumbColor: Colors.white,
-            contentPadding: EdgeInsets.zero,
-            onChanged: (val) => appState.toggleAutoFlash(val),
+            onChanged: (val) => _handleBiometricToggle(context, appState, val),
           ),
           const Divider(height: 14.0),
 
@@ -517,16 +502,23 @@ class DriverProfileScreen extends StatelessWidget {
               style: AppTypography.caption,
             ),
             trailing: const Icon(
-              Icons.arrow_forward_ios_rounded,
-              size: 14.0,
+              Icons.copy_rounded,
+              size: 18.0,
               color: AppColors.textMuted,
             ),
-            onTap: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(context.tr('dialing_dispatch')),
-                ),
+            onTap: () async {
+              await Clipboard.setData(
+                const ClipboardData(text: '+60 7-251 8899'),
               );
+              if (context.mounted) {
+                ScaffoldMessenger.of(context)
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(
+                    SnackBar(
+                      content: Text(context.tr('hotline_copied_snack')),
+                    ),
+                  );
+              }
             },
           ),
         ],
@@ -587,6 +579,181 @@ class DriverProfileScreen extends StatelessWidget {
         ),
       ],
     );
+  }
+
+  Future<void> _handleBiometricToggle(
+    BuildContext context,
+    AppState appState,
+    bool enable,
+  ) async {
+    if (!enable) {
+      await appState.disableBiometricLogin();
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text(context.tr('bio_disabled_snack'))),
+        );
+      return;
+    }
+
+    final available = await appState.biometricService.isBiometricAvailable();
+    if (!context.mounted) return;
+    if (!available) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(context.tr('bio_unavailable_snack')),
+            backgroundColor: AppColors.statusWarning,
+          ),
+        );
+      return;
+    }
+
+    String? confirmedPassword;
+    if (!appState.hasInMemorySessionPassword) {
+      confirmedPassword = await _showConfirmPasswordDialog(context);
+      if (confirmedPassword == null || confirmedPassword.isEmpty) return;
+      if (!context.mounted) return;
+    }
+
+    try {
+      final result = await appState.enableBiometricLogin(
+        localizedReason: context.tr('bio_prompt_enable'),
+        passwordOverride: confirmedPassword,
+      );
+      if (!context.mounted) return;
+
+      if (result.success) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(context.tr('bio_enabled_snack')),
+              backgroundColor: AppColors.statusSuccess,
+            ),
+          );
+      } else {
+        final isCancelled = result.errorCode == 'userCanceled' ||
+            result.errorCode == 'systemCanceled';
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                isCancelled
+                    ? context.tr('bio_cancelled_snack')
+                    : context.tr('bio_failed_snack'),
+              ),
+              backgroundColor: AppColors.statusWarning,
+            ),
+          );
+      }
+    } on FirebaseAuthException catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(context.tr('login_err_invalid')),
+            backgroundColor: AppColors.statusError,
+          ),
+        );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(context.tr('bio_failed_snack')),
+            backgroundColor: AppColors.statusError,
+          ),
+        );
+    }
+  }
+
+  Future<String?> _showConfirmPasswordDialog(BuildContext context) async {
+    final controller = TextEditingController();
+    bool obscure = true;
+    String? errorText;
+
+    final String? result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: AppColors.surfaceCard,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppDimensions.radiusLg),
+            side: const BorderSide(color: AppColors.surfaceBorder),
+          ),
+          title: Text(
+            ctx.tr('bio_confirm_pwd_title'),
+            style: AppTypography.headlineMd,
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                ctx.tr('bio_confirm_pwd_body'),
+                style: AppTypography.bodySm,
+              ),
+              const SizedBox(height: AppDimensions.md),
+              TextField(
+                controller: controller,
+                obscureText: obscure,
+                autofocus: true,
+                style: AppTypography.bodyMd,
+                decoration: InputDecoration(
+                  hintText: ctx.tr('login_password_hint'),
+                  errorText: errorText,
+                  prefixIcon: const Icon(
+                    Icons.lock_outline_rounded,
+                    color: AppColors.textMuted,
+                  ),
+                  suffixIcon: IconButton(
+                    icon: Icon(
+                      obscure
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                      color: AppColors.textMuted,
+                    ),
+                    onPressed: () => setDialogState(() => obscure = !obscure),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(null),
+              child: Text(ctx.tr('cancel')),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.brandRed,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(120.0, 48.0),
+              ),
+              onPressed: () {
+                if (controller.text.isEmpty) {
+                  setDialogState(
+                    () => errorText = ctx.tr('login_password_required'),
+                  );
+                  return;
+                }
+                Navigator.of(ctx).pop(controller.text);
+              },
+              child: Text(ctx.tr('bio_confirm_pwd_cta')),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    controller.dispose();
+    return result;
   }
 
   void _showLogoutConfirmDialog(BuildContext context, AppState appState) {

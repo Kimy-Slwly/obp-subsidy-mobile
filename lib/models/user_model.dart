@@ -10,6 +10,7 @@ class UserModel {
   final String driverID;
   final String assignedVehicleID;
   final String licenseNo;
+  final bool mustChangePassword;
 
   const UserModel({
     required this.userID,
@@ -21,7 +22,34 @@ class UserModel {
     required this.driverID,
     required this.assignedVehicleID,
     required this.licenseNo,
+    this.mustChangePassword = false,
   });
+
+  UserModel copyWith({
+    String? userID,
+    String? username,
+    String? name,
+    String? contactNum,
+    String? email,
+    String? role,
+    String? driverID,
+    String? assignedVehicleID,
+    String? licenseNo,
+    bool? mustChangePassword,
+  }) {
+    return UserModel(
+      userID: userID ?? this.userID,
+      username: username ?? this.username,
+      name: name ?? this.name,
+      contactNum: contactNum ?? this.contactNum,
+      email: email ?? this.email,
+      role: role ?? this.role,
+      driverID: driverID ?? this.driverID,
+      assignedVehicleID: assignedVehicleID ?? this.assignedVehicleID,
+      licenseNo: licenseNo ?? this.licenseNo,
+      mustChangePassword: mustChangePassword ?? this.mustChangePassword,
+    );
+  }
 
   // Compatibility getters used by UI widgets
   String get uid => userID;
@@ -71,6 +99,7 @@ class UserModel {
           : docId,
       assignedVehicleID: resolvedVehicleId,
       licenseNo: (data['licenseNo'] as String?)?.trim() ?? '',
+      mustChangePassword: data['mustChangePassword'] == true,
     );
   }
 
@@ -85,6 +114,7 @@ class UserModel {
       'driverID': driverID,
       'assignedVehicleID': assignedVehicleID,
       'licenseNo': licenseNo,
+      'mustChangePassword': mustChangePassword,
     };
   }
 
@@ -98,5 +128,6 @@ class UserModel {
     driverID: '',
     assignedVehicleID: '',
     licenseNo: '',
+    mustChangePassword: false,
   );
 }

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
+import '../core/localization/language_controller.dart';
 
 class LocationVerificationResult {
   final double latitude;
@@ -56,15 +57,15 @@ class LocationService {
 
       if (!serviceEnabled) {
         debugPrint('[LocationService] Location services disabled on device.');
-        return const LocationVerificationResult(
+        return LocationVerificationResult(
           latitude: 0.0,
           longitude: 0.0,
-          stationName: 'Location Services Disabled',
-          address: 'Please enable GPS location in your device settings',
+          stationName: tr('loc_services_disabled'),
+          address: tr('loc_enable_gps_addr'),
           distanceMeters: 0.0,
           isInsideGeofence: false,
           isSuccess: false,
-          statusMessage: 'Location services are turned off on your device.',
+          statusMessage: tr('loc_services_off_msg'),
         );
       }
 
@@ -77,30 +78,30 @@ class LocationService {
             .timeout(const Duration(seconds: 5), onTimeout: () => LocationPermission.denied);
         if (permission == LocationPermission.denied) {
           debugPrint('[LocationService] Location permission denied by user.');
-          return const LocationVerificationResult(
+          return LocationVerificationResult(
             latitude: 0.0,
             longitude: 0.0,
-            stationName: 'Permission Denied',
-            address: 'Location permission required to verify petrol station',
+            stationName: tr('loc_perm_denied'),
+            address: tr('loc_perm_required_addr'),
             distanceMeters: 0.0,
             isInsideGeofence: false,
             isSuccess: false,
-            statusMessage: 'Location permission was denied.',
+            statusMessage: tr('loc_perm_denied_msg'),
           );
         }
       }
 
       if (permission == LocationPermission.deniedForever) {
         debugPrint('[LocationService] Location permission permanently denied.');
-        return const LocationVerificationResult(
+        return LocationVerificationResult(
           latitude: 0.0,
           longitude: 0.0,
-          stationName: 'Permission Blocked',
-          address: 'Enable location permission in App Settings',
+          stationName: tr('loc_perm_blocked'),
+          address: tr('loc_enable_settings_addr'),
           distanceMeters: 0.0,
           isInsideGeofence: false,
           isSuccess: false,
-          statusMessage: 'Location permissions permanently denied. Please enable in Settings.',
+          statusMessage: tr('loc_perm_blocked_msg'),
         );
       }
 
@@ -125,15 +126,15 @@ class LocationService {
 
       if (position == null) {
         debugPrint('[LocationService] Unable to obtain GPS fix.');
-        return const LocationVerificationResult(
+        return LocationVerificationResult(
           latitude: 0.0,
           longitude: 0.0,
-          stationName: 'No GPS Fix',
-          address: 'Unable to acquire satellite or network GPS fix',
+          stationName: tr('loc_no_gps_fix'),
+          address: tr('loc_unable_gps_addr'),
           distanceMeters: 0.0,
           isInsideGeofence: false,
           isSuccess: false,
-          statusMessage: 'GPS fix timed out. Move closer to open sky or enable mobile data.',
+          statusMessage: tr('loc_gps_timeout_msg'),
         );
       }
 
@@ -204,7 +205,13 @@ class LocationService {
           distanceMeters: minDistance,
           isInsideGeofence: true,
           isSuccess: true,
-          statusMessage: 'Verified: Within ${minDistance.toStringAsFixed(0)}m of $stationName',
+          statusMessage: tr(
+            'loc_verified_within_msg',
+            params: {
+              'meters': minDistance.toStringAsFixed(0),
+              'station': stationName,
+            },
+          ),
         );
       }
 
@@ -215,26 +222,29 @@ class LocationService {
       return LocationVerificationResult(
         latitude: liveLat,
         longitude: liveLng,
-        stationName: 'Not at Shell Station',
+        stationName: tr('loc_not_at_shell'),
         address: realAddress,
         distanceMeters: minDistance.isFinite ? minDistance : 0.0,
         isInsideGeofence: false,
         isSuccess: true,
         statusMessage: minDistance.isFinite
-            ? 'Nearest Shell station is ${minDistance.toStringAsFixed(0)}m away (outside 250m geofence).'
-            : 'No Shell petrol station detected within 250m of your location.',
+            ? tr(
+                'loc_nearest_outside_msg',
+                params: {'meters': minDistance.toStringAsFixed(0)},
+              )
+            : tr('loc_no_shell_250m_msg'),
       );
     } catch (e) {
       debugPrint('[LocationService] Unexpected verification error: $e');
       return LocationVerificationResult(
         latitude: 0.0,
         longitude: 0.0,
-        stationName: 'Location Error',
-        address: 'Error during location verification: $e',
+        stationName: tr('loc_error_title'),
+        address: tr('loc_error_addr', params: {'error': '$e'}),
         distanceMeters: 0.0,
         isInsideGeofence: false,
         isSuccess: false,
-        statusMessage: 'Location verification error: $e',
+        statusMessage: tr('loc_error_addr', params: {'error': '$e'}),
       );
     }
   }
@@ -249,11 +259,11 @@ class LocationService {
           .timeout(const Duration(seconds: 3), onTimeout: () => false);
 
       if (!serviceEnabled) {
-        return const NearestStationResult(
-          stationName: 'Location Disabled',
+        return NearestStationResult(
+          stationName: tr('loc_disabled_short'),
           distanceKm: 0.0,
           isFound: false,
-          statusText: 'Enable GPS location',
+          statusText: tr('loc_enable_gps_short'),
         );
       }
 
@@ -264,11 +274,11 @@ class LocationService {
         permission = await Geolocator.requestPermission()
             .timeout(const Duration(seconds: 5), onTimeout: () => LocationPermission.denied);
         if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
-          return const NearestStationResult(
-            stationName: 'Permission Denied',
+          return NearestStationResult(
+            stationName: tr('loc_perm_denied'),
             distanceKm: 0.0,
             isFound: false,
-            statusText: 'Location permission needed',
+            statusText: tr('loc_perm_needed_short'),
           );
         }
       }
@@ -292,11 +302,11 @@ class LocationService {
       }
 
       if (position == null) {
-        return const NearestStationResult(
-          stationName: 'Searching GPS...',
+        return NearestStationResult(
+          stationName: tr('loc_searching_gps'),
           distanceKm: 0.0,
           isFound: false,
-          statusText: 'GPS fix pending',
+          statusText: tr('loc_gps_pending'),
         );
       }
 
@@ -346,8 +356,14 @@ class LocationService {
 
         final double distanceKm = minDistanceMeters / 1000.0;
         final String statusText = distanceKm <= 0.25
-            ? '${minDistanceMeters.toStringAsFixed(0)} m • Geofence Ready'
-            : '${distanceKm.toStringAsFixed(1)} km • Geofence Ready';
+            ? tr(
+                'loc_geofence_ready_m',
+                params: {'meters': minDistanceMeters.toStringAsFixed(0)},
+              )
+            : tr(
+                'loc_geofence_ready_km',
+                params: {'km': distanceKm.toStringAsFixed(1)},
+              );
 
         return NearestStationResult(
           stationName: stationName,
@@ -357,19 +373,19 @@ class LocationService {
         );
       }
 
-      return const NearestStationResult(
-        stationName: 'No Shell within 5 km',
+      return NearestStationResult(
+        stationName: tr('no_shell_within_5km'),
         distanceKm: 0.0,
         isFound: false,
-        statusText: 'Outside 5 km service area',
+        statusText: tr('loc_outside_5km_area'),
       );
     } catch (e) {
       debugPrint('[LocationService] Error searching nearest Shell station: $e');
-      return const NearestStationResult(
-        stationName: 'GPS Lookup Error',
+      return NearestStationResult(
+        stationName: tr('loc_lookup_error'),
         distanceKm: 0.0,
         isFound: false,
-        statusText: 'Could not fetch pump',
+        statusText: tr('loc_could_not_fetch_pump'),
       );
     }
   }
