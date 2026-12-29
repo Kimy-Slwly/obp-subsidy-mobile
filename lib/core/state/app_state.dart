@@ -75,12 +75,12 @@ class AppState extends ChangeNotifier {
   QuotaModel get quota => _quota;
   DriverPreferences get preferences => _preferences;
   List<FuelClaimModel> get claims => List.unmodifiable(_claims);
-  List<NotificationModel> get notifications => List.unmodifiable(_notifications);
+  List<NotificationModel> get notifications =>
+      List.unmodifiable(_notifications);
 
-  String get currentUid =>
-      _user.userID.isNotEmpty
-          ? _user.userID
-          : (FirebaseAuth.instance.currentUser?.uid ?? '');
+  String get currentUid => _user.userID.isNotEmpty
+      ? _user.userID
+      : (FirebaseAuth.instance.currentUser?.uid ?? '');
 
   int get unreadNotificationCount =>
       _notifications.where((n) => !n.isRead).length;
@@ -186,10 +186,10 @@ class AppState extends ChangeNotifier {
     _vehicleSubscription?.cancel();
     _vehicleSubscription = _vehicleService
         .watchAssignedVehicle(
-          assignedVehicleID: profile.assignedVehicleID,
-          driverUid: profile.userID,
-          driverID: profile.driverID,
-        )
+      assignedVehicleID: profile.assignedVehicleID,
+      driverUid: profile.userID,
+      driverID: profile.driverID,
+    )
         .listen((veh) {
       _assignedVehicle = veh ?? VehicleModel.empty;
       _quota = QuotaModel(
@@ -302,10 +302,10 @@ class AppState extends ChangeNotifier {
       );
     }
 
-    final String identifier = (_sessionIdentifier != null &&
-            _sessionIdentifier!.trim().isNotEmpty)
-        ? _sessionIdentifier!.trim()
-        : (_user.email.isNotEmpty ? _user.email : _user.username);
+    final String identifier =
+        (_sessionIdentifier != null && _sessionIdentifier!.trim().isNotEmpty)
+            ? _sessionIdentifier!.trim()
+            : (_user.email.isNotEmpty ? _user.email : _user.username);
     final String? password = passwordOverride ?? _sessionPassword;
 
     if (identifier.isEmpty || password == null || password.isEmpty) {
@@ -362,10 +362,10 @@ class AppState extends ChangeNotifier {
 
     // Keep encrypted biometric credentials synced with the driver's newly set password
     if (_preferences.biometricEnabled) {
-      final identifier = (_sessionIdentifier != null &&
-              _sessionIdentifier!.trim().isNotEmpty)
-          ? _sessionIdentifier!.trim()
-          : (_user.email.isNotEmpty ? _user.email : _user.username);
+      final identifier =
+          (_sessionIdentifier != null && _sessionIdentifier!.trim().isNotEmpty)
+              ? _sessionIdentifier!.trim()
+              : (_user.email.isNotEmpty ? _user.email : _user.username);
       if (identifier.isNotEmpty) {
         await _biometricService.saveCredentials(
           identifier: identifier,
